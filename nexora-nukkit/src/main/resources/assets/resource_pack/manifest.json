@@ -4,7 +4,7 @@
     "name": "NEXORA Rank Badges",
     "description": "Custom glossy rank badges for NEXORA chat",
     "uuid": "d39b8d5b-65c2-4c8f-9f31-1f30e0a2b100",
-    "version": [1, 0, 0],
+    "version": [1, 0, 1],
     "min_engine_version": [1, 20, 0]
   },
   "modules": [
