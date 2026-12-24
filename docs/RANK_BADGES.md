@@ -1,6 +1,6 @@
 # NEXORA Rank Badges
 
-NEXORA chat rank prefixes use Bedrock private-use glyphs from U+E200–U+E212. The resource pack is bundled under nexora-nukkit/src/main/resources/assets/resource_pack so Nukkit-MOT can discover it as a plugin-provided resource pack.
+NEXORA chat rank prefixes use Bedrock private-use glyphs from U+E200–U+E212. The resource pack is bundled under `nexora-nukkit/src/main/resources/assets/resource_pack`.
 
 ## Included badges
 
@@ -9,12 +9,22 @@ NEXORA chat rank prefixes use Bedrock private-use glyphs from U+E200–U+E212. T
 | U+E200–U+E209 | VIP, PREMIUM, HERO, ELITE, OVERLORD, LEGEND, PHANTOM, TITAN, DIVINE, NEXUS |
 | U+E20A–U+E212 | HELPER, BUILDER, MODERATOR, SR.MODERATOR, ADMIN, SR.ADMIN, DEVELOPER, CURATOR, OWNER |
 
-The glyph atlas is stored as font/glyph_E2.png. E2 is used instead of E0/E1 to avoid overwriting Bedrock's built-in controller and UI glyphs. The badge artwork uses a gradient fill, bright border and static glass-like highlight. This is a static shimmer: animated playback of bitmap font glyphs is not dependable across Bedrock clients.
+The glyph atlas is stored as `font/glyph_E2.png`. Bedrock maps its 16×16 cells to U+E200–U+E2FF based on the filename; a Java-style `font/default.json` is not used for this Bedrock glyph-page format. E2 is used instead of E0/E1 to avoid overwriting Bedrock's built-in controller and UI glyphs.
 
-## Client compatibility
+The badge artwork uses a gradient fill, bright border and static glass-like highlight. This is a static effect; animated playback of bitmap glyphs is not dependable across Bedrock clients.
 
-Players must download and accept the NEXORA resource pack for custom badges to render. Without the pack, private-use code points may appear as empty boxes or missing-glyph symbols. Verify pack delivery and chat rendering on the target Nukkit-MOT build and Bedrock 1.26.60 client before enabling a required-pack policy.
+## Nukkit-MOT delivery
+
+Nukkit-MOT has a built-in `JarPluginResourcePackLoader`. At server startup it scans plugin JARs for `assets/resource_pack/manifest.json` and includes valid packs in the server's resource-pack stack. No custom packet sender or manual pack registration in `NexoraPlugin` is required. The pack is discovered during server startup, so restart the server after replacing the NEXORA JAR.
+
+On startup, check the Nukkit-MOT console for a message that the resource pack inside the NEXORA plugin JAR was loaded. If it is not listed, verify that the installed JAR contains both `assets/resource_pack/manifest.json` and `assets/resource_pack/font/glyph_E2.png`.
+
+## Client compatibility and troubleshooting
+
+Players must accept/download the server resource pack for the custom badges to render. Without it, private-use code points appear as empty boxes or missing-glyph symbols. If Nukkit-MOT reports the pack as loaded but a player still sees a box, check that the client accepted the pack, reconnect after a full server restart, and test the exact Bedrock 1.26.60 client. Do not enable a required-pack policy until the live client test succeeds.
+
+The Gradle `check` task now verifies that the installable plugin JAR contains the pack manifest and a readable square 16×16 glyph atlas. This validates packaging, not actual in-game rendering.
 
 ## Editing
 
-font/glyph_E2.png is a 16×16 glyph atlas (512×512 px). Each cell maps to one code point in the U+E200 page. Keep new badge artwork inside its assigned cell and update RankDefinition when assigning glyphs.
+The current atlas is 512×512 px, giving each of its 256 cells a 32×32 px high-resolution tile. Keep each badge fully inside its assigned cell and update `RankDefinition` when assigning a glyph. Code points U+E200–U+E212 are used by the 19 configured ranks.
