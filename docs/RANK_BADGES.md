@@ -1,15 +1,15 @@
 # NEXORA Rank Badges
 
-NEXORA chat rank prefixes use Bedrock private-use glyphs from U+E000–U+E012. The resource pack is bundled under nexora-nukkit/src/main/resources/assets/resource_pack so Nukkit-MOT can discover it as a plugin-provided resource pack.
+NEXORA chat rank prefixes use Bedrock private-use glyphs from U+E200–U+E212. The resource pack is bundled under nexora-nukkit/src/main/resources/assets/resource_pack so Nukkit-MOT can discover it as a plugin-provided resource pack.
 
 ## Included badges
 
 | Code point | Rank |
 |---|---|
-| U+E000–U+E009 | VIP, PREMIUM, HERO, ELITE, OVERLORD, LEGEND, PHANTOM, TITAN, DIVINE, NEXUS |
-| U+E00A–U+E012 | HELPER, BUILDER, MODERATOR, SR.MODERATOR, ADMIN, SR.ADMIN, DEVELOPER, CURATOR, OWNER |
+| U+E200–U+E209 | VIP, PREMIUM, HERO, ELITE, OVERLORD, LEGEND, PHANTOM, TITAN, DIVINE, NEXUS |
+| U+E20A–U+E212 | HELPER, BUILDER, MODERATOR, SR.MODERATOR, ADMIN, SR.ADMIN, DEVELOPER, CURATOR, OWNER |
 
-The glyph atlas contains the complete badge artwork (gradient fill, bright border and a static glass-like highlight). This is intentionally a static shimmer: Bedrock's bitmap font atlas is not a dependable target for animated texture playback across clients.
+The glyph atlas is stored as font/glyph_E2.png. E2 is used instead of E0/E1 to avoid overwriting Bedrock's built-in controller and UI glyphs. The badge artwork uses a gradient fill, bright border and static glass-like highlight. This is a static shimmer: animated playback of bitmap font glyphs is not dependable across Bedrock clients.
 
 ## Client compatibility
 
@@ -17,4 +17,4 @@ Players must download and accept the NEXORA resource pack for custom badges to r
 
 ## Editing
 
-font/glyph_E0.png is a 16×16 glyph atlas (512×512 px). Each cell maps to one code point in the U+E000 page. Keep new badge artwork inside its assigned cell and update RankDefinition when assigning glyphs.
+font/glyph_E2.png is a 16×16 glyph atlas (512×512 px). Each cell maps to one code point in the U+E200 page. Keep new badge artwork inside its assigned cell and update RankDefinition when assigning glyphs.
