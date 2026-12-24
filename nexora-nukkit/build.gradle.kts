@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":nexora-logger"))
     implementation(project(":nexora-database"))
     implementation(project(":nexora-core"))
+    implementation(project(":nexora-players"))
 
     // Provided by the server at runtime; never bundle the Nukkit-MOT API.
     compileOnly("com.nukkit-mot:nukkit-mot:1.26.70-R1")
