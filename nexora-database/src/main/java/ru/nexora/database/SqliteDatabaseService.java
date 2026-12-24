@@ -25,6 +25,9 @@ public final class SqliteDatabaseService implements DatabaseService {
         Objects.requireNonNull(databaseFile, "databaseFile");
         Path absolute = databaseFile.toAbsolutePath();
         Files.createDirectories(absolute.getParent());
+        // Register the bundled driver explicitly. This also avoids relying on
+        // META-INF/services discovery after the plugin is assembled into one JAR.
+        Class.forName("org.sqlite.JDBC");
         this.jdbcUrl = "jdbc:sqlite:" + absolute;
         this.executor = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "NEXORA-SQLite");
