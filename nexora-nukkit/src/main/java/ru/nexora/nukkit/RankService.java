@@ -1,6 +1,7 @@
 package ru.nexora.nukkit;
 
 import cn.nukkit.Player;
+import cn.nukkit.permission.PermissionAttachment;
 import ru.nexora.players.model.RankAssignment;
 import ru.nexora.players.model.RankDefinition;
 import ru.nexora.players.storage.RankRepository;
@@ -15,6 +16,7 @@ public final class RankService {
     private final NexoraPlugin plugin;
     private final RankRepository repository;
     private final Map<UUID, RankAssignment> assignments = new ConcurrentHashMap<>();
+    private final Map<UUID, PermissionAttachment> attachments = new ConcurrentHashMap<>();
 
     public RankService(NexoraPlugin plugin, RankRepository repository) {
         this.plugin = plugin; this.repository = repository;
@@ -36,6 +38,7 @@ public final class RankService {
                 }
                 if (value.isPresent()) assignments.put(id, value.get());
                 else assignments.remove(id);
+                applyPermissions(player);
                 plugin.refreshPlayerHud(player);
             });
         });
@@ -48,7 +51,7 @@ public final class RankService {
                 if (error == null) assignments.put(id, new RankAssignment(id, rank, expiry, issuer));
                 completion.accept(error);
                 Player online = plugin.getServer().getPlayer(id).orElse(null);
-                if (online != null && error == null) plugin.refreshPlayerHud(online);
+                if (online != null && error == null) { applyPermissions(online); plugin.refreshPlayerHud(online); }
             });
         });
     }
@@ -59,9 +62,33 @@ public final class RankService {
                 if (error == null) assignments.remove(id);
                 completion.accept(error);
                 Player online = plugin.getServer().getPlayer(id).orElse(null);
-                if (online != null && error == null) plugin.refreshPlayerHud(online);
+                if (online != null && error == null) { applyPermissions(online); plugin.refreshPlayerHud(online); }
             });
         });
     }
+    private void applyPermissions(Player player) {
+        UUID id = player.getUniqueId();
+        PermissionAttachment old = attachments.remove(id);
+        if (old != null) player.removeAttachment(old);
+        PermissionAttachment attachment = player.addAttachment(plugin);
+        for (String node : rank(id).permissions()) {
+            if (node.equals("nexora.staff.*")) {
+                for (String permission : new String[]{"nexora.staff.chat","nexora.staff.mute","nexora.staff.kick","nexora.staff.reports","nexora.staff.ban.temp","nexora.staff.build","nexora.staff.manage"}) attachment.setPermission(permission, true);
+            } else if (node.equals("nexora.dev.*")) {
+                attachment.setPermission("nexora.dev.debug", true);
+                attachment.setPermission("nexora.dev.reload", true);
+            } else if (node.equals("nexora.*")) {
+                attachment.setPermission("nexora.rank.manage", true);
+                attachment.setPermission("nexora.system.manage", true);
+                attachment.setPermission("nexora.command.setspawn", true);
+                attachment.setPermission("nexora.command.delspawn", true);
+                attachment.setPermission("nexora.command.heal", true);
+                attachment.setPermission("nexora.command.feed", true);
+                attachment.setPermission("nexora.command.broadcast", true);
+            } else attachment.setPermission(node, true);
+        }
+        attachments.put(id, attachment);
+    }
+
     public RankRepository repository() { return repository; }
 }
