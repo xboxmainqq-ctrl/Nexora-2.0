@@ -25,6 +25,7 @@ public final class NexoraPlugin extends PluginBase {
     private ModuleManager moduleManager;
     private SqliteDatabaseService database;
     private PlayerModule playerModule;
+    private PlayerHudService hudService;
     private volatile boolean acceptingAsyncCallbacks = true;
 
     @Override
@@ -42,8 +43,9 @@ public final class NexoraPlugin extends PluginBase {
             moduleManager.register(playerModule);
             moduleManager.enableAll();
 
+            hudService = new PlayerHudService();
             getServer().getPluginManager().registerEvents(
-                    new PlayerJoinListener(this, playerModule.repository()), this);
+                    new PlayerJoinListener(this, playerModule.repository(), hudService), this);
 
             getLogger().info("NEXORA Foundation 0.3 enabled on Nukkit-MOT.");
         } catch (Exception exception) {
@@ -91,6 +93,7 @@ public final class NexoraPlugin extends PluginBase {
                     }
 
                     PlayerProfile profile = result.get();
+                    if (hudService != null) hudService.update(online, profile);
                     online.sendMessage("§6Ваш баланс: §e" + profile.balance() + " §6монет");
                 });
             } catch (RuntimeException schedulingError) {
@@ -114,6 +117,10 @@ public final class NexoraPlugin extends PluginBase {
     @Override
     public void onDisable() {
         acceptingAsyncCallbacks = false;
+        if (hudService != null) {
+            for (Player online : getServer().getOnlinePlayers().values()) hudService.hide(online);
+            hudService = null;
+        }
         if (moduleManager != null) {
             moduleManager.disableAll();
         }
