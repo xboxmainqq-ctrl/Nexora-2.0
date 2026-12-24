@@ -90,5 +90,12 @@ public final class RankService {
         attachments.put(id, attachment);
     }
 
+    public void unload(Player player) {
+        UUID id = player.getUniqueId();
+        PermissionAttachment attachment = attachments.remove(id);
+        if (attachment != null) player.removeAttachment(attachment);
+        assignments.remove(id);
+    }
+
     public RankRepository repository() { return repository; }
 }
