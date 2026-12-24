@@ -1,0 +1,28 @@
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation(project(":nexora-api"))
+    implementation(project(":nexora-config"))
+    implementation(project(":nexora-logger"))
+    implementation(project(":nexora-database"))
+    implementation(project(":nexora-core"))
+
+    // Provided by the server at runtime; never bundle the Nukkit-MOT API.
+    compileOnly("com.nukkit-mot:nukkit-mot:1.26.70-R1")
+}
+
+tasks.jar {
+    archiveBaseName.set("NEXORA")
+    archiveVersion.set(project.version.toString())
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    // Produce one installable plugin jar containing NEXORA modules and
+    // runtime libraries (including SQLite), but not the server API.
+    from(configurations.runtimeClasspath.get().map { dependency ->
+        if (dependency.isDirectory) dependency else zipTree(dependency)
+    })
+
+    exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
+}
