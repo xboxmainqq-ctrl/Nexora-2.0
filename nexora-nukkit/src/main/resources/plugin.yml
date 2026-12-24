@@ -39,6 +39,19 @@ commands:
   rules:
     description: Показывает правила сервера
     usage: "/rules"
+  heal:
+    description: Восстанавливает здоровье игрока
+    usage: "/heal [игрок]"
+    permission: nexora.command.heal
+  feed:
+    description: Восстанавливает голод игрока
+    usage: "/feed [игрок]"
+    permission: nexora.command.feed
+  broadcast:
+    description: Отправляет объявление всем игрокам
+    usage: "/broadcast <сообщение>"
+    aliases: [bc]
+    permission: nexora.command.broadcast
   help:
     description: Показывает список команд NEXORA
     usage: "/help"
@@ -49,4 +62,13 @@ permissions:
     default: op
   nexora.command.delspawn:
     description: Позволяет удалять точку спавна NEXORA
+    default: op
+  nexora.command.heal:
+    description: Позволяет восстанавливать здоровье игроков
+    default: op
+  nexora.command.feed:
+    description: Позволяет восстанавливать голод игроков
+    default: op
+  nexora.command.broadcast:
+    description: Позволяет отправлять объявления сервера
     default: op
