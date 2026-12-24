@@ -7,6 +7,7 @@ import cn.nukkit.scoreboard.scoreboard.IScoreboard;
 import cn.nukkit.scoreboard.scoreboard.Scoreboard;
 import cn.nukkit.scoreboard.scorer.PlayerScorer;
 import ru.nexora.players.model.PlayerProfile;
+import ru.nexora.players.model.RankDefinition;
 
 import java.util.HashMap;
 import java.util.List;
@@ -28,6 +29,10 @@ public final class PlayerHudService {
     );
 
     public void show(Player player, PlayerProfile profile) {
+        show(player, profile, RankDefinition.get("default"));
+    }
+
+    public void show(Player player, PlayerProfile profile, RankDefinition rank) {
         hide(player);
 
         IScoreboard sidebar = new Scoreboard(
@@ -36,7 +41,7 @@ public final class PlayerHudService {
                 "dummy",
                 SortOrder.DESCENDING
         );
-        sidebar.setLines(sidebarLines(profile));
+        sidebar.setLines(sidebarLines(profile, rank));
         sidebar.addViewer(player, DisplaySlot.SIDEBAR);
         sidebars.put(player.getUniqueId(), sidebar);
 
@@ -47,9 +52,13 @@ public final class PlayerHudService {
     }
 
     public void update(Player player, PlayerProfile profile) {
+        update(player, profile, RankDefinition.get("default"));
+    }
+
+    public void update(Player player, PlayerProfile profile, RankDefinition rank) {
         IScoreboard sidebar = sidebars.get(player.getUniqueId());
         if (sidebar == null) {
-            show(player, profile);
+            show(player, profile, rank);
         } else {
             sidebar.setLines(sidebarLines(profile));
             PlayerScorer scorer = tabScorers.get(player.getUniqueId());
@@ -73,15 +82,16 @@ public final class PlayerHudService {
         }
     }
 
-    private List<String> sidebarLines(PlayerProfile profile) {
+    private List<String> sidebarLines(PlayerProfile profile, RankDefinition rank) {
         return List.of(
-                "§8§m----------------",
-                "§7Игрок: §f" + profile.lastKnownName(),
-                "§7Баланс: §e" + profile.balance(),
-                "§7Убийства: §a" + profile.kills(),
-                "§7Смерти: §c" + profile.deaths(),
-                "§8§m----------------",
-                "§6NEXORA §7• §fGRIFF"
+                "§b✦ §6NEXORA §b✦",
+                "§fИгрок: §b" + profile.lastKnownName(),
+                "§fРанг: " + rank.color() + rank.displayName(),
+                "§fБаланс: §e" + profile.balance(),
+                "§fУбийства: §a" + profile.kills(),
+                "§fСмерти: §c" + profile.deaths(),
+                "§b────────────",
+                "§eNEXORA §f• §bGRIFF"
         );
     }
 
