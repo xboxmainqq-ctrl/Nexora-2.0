@@ -14,6 +14,8 @@ dependencies {
     implementation(project(":nexora-database"))
     implementation(project(":nexora-core"))
     implementation(project(":nexora-players"))
+    // Keep the JDBC driver on the plugin runtime classpath and bundle it in the installable JAR.
+    implementation("org.xerial:sqlite-jdbc:3.49.1.0")
 
     // Provided by the server at runtime; never bundle the Nukkit-MOT API.
     compileOnly("com.nukkit-mot:nukkit-mot:1.26.70-R1")
