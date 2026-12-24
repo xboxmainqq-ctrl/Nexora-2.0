@@ -5,6 +5,7 @@ import cn.nukkit.network.protocol.types.DisplaySlot;
 import cn.nukkit.network.protocol.types.SortOrder;
 import cn.nukkit.scoreboard.scoreboard.IScoreboard;
 import cn.nukkit.scoreboard.scoreboard.Scoreboard;
+import cn.nukkit.scoreboard.scorer.PlayerScorer;
 import ru.nexora.players.model.PlayerProfile;
 
 import java.util.HashMap;
@@ -13,41 +14,66 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Main-thread-only presentation layer for the player's NEXORA sidebar.
+ * Main-thread-only presentation layer for the player's sidebar and TAB score.
  * Database work is deliberately kept outside this class.
  */
 public final class PlayerHudService {
-    private final Map<UUID, IScoreboard> scoreboards = new HashMap<>();
+    private final Map<UUID, IScoreboard> sidebars = new HashMap<>();
+    private final Map<UUID, PlayerScorer> tabScorers = new HashMap<>();
+    private final IScoreboard tabScoreboard = new Scoreboard(
+            "nexora_tab",
+            "§6NEXORA",
+            "dummy",
+            SortOrder.DESCENDING
+    );
 
     public void show(Player player, PlayerProfile profile) {
-        IScoreboard scoreboard = new Scoreboard(
+        hide(player);
+
+        IScoreboard sidebar = new Scoreboard(
                 "nexora_profile",
                 "§6§lNEXORA",
                 "dummy",
                 SortOrder.DESCENDING
         );
-        scoreboard.setLines(lines(profile));
-        scoreboard.addViewer(player, DisplaySlot.SIDEBAR);
-        scoreboards.put(player.getUniqueId(), scoreboard);
+        sidebar.setLines(sidebarLines(profile));
+        sidebar.addViewer(player, DisplaySlot.SIDEBAR);
+        sidebars.put(player.getUniqueId(), sidebar);
+
+        PlayerScorer scorer = new PlayerScorer(player);
+        tabScoreboard.addLine(scorer, toScore(profile.balance()));
+        tabScoreboard.addViewer(player, DisplaySlot.LIST);
+        tabScorers.put(player.getUniqueId(), scorer);
     }
 
     public void update(Player player, PlayerProfile profile) {
-        IScoreboard scoreboard = scoreboards.get(player.getUniqueId());
-        if (scoreboard == null) {
+        IScoreboard sidebar = sidebars.get(player.getUniqueId());
+        if (sidebar == null) {
             show(player, profile);
-            return;
+        } else {
+            sidebar.setLines(sidebarLines(profile));
+            PlayerScorer scorer = tabScorers.get(player.getUniqueId());
+            if (scorer != null && tabScoreboard.getLine(scorer) != null) {
+                tabScoreboard.getLine(scorer).setScore(toScore(profile.balance()));
+            }
         }
-        scoreboard.setLines(lines(profile));
     }
 
     public void hide(Player player) {
-        IScoreboard scoreboard = scoreboards.remove(player.getUniqueId());
-        if (scoreboard != null) {
-            scoreboard.removeViewer(player, DisplaySlot.SIDEBAR);
+        UUID uuid = player.getUniqueId();
+        IScoreboard sidebar = sidebars.remove(uuid);
+        if (sidebar != null) {
+            sidebar.removeViewer(player, DisplaySlot.SIDEBAR);
+        }
+
+        PlayerScorer scorer = tabScorers.remove(uuid);
+        if (scorer != null) {
+            tabScoreboard.removeLine(scorer);
+            tabScoreboard.removeViewer(player, DisplaySlot.LIST);
         }
     }
 
-    private List<String> lines(PlayerProfile profile) {
+    private List<String> sidebarLines(PlayerProfile profile) {
         return List.of(
                 "§8§m----------------",
                 "§7Игрок: §f" + profile.lastKnownName(),
@@ -57,5 +83,9 @@ public final class PlayerHudService {
                 "§8§m----------------",
                 "§6NEXORA §7• §fGRIFF"
         );
+    }
+
+    private int toScore(long value) {
+        return (int) Math.min(Integer.MAX_VALUE, value);
     }
 }
