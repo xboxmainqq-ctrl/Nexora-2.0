@@ -1,0 +1,51 @@
+package ru.nexora.nukkit;
+
+import cn.nukkit.Player;
+import cn.nukkit.event.EventHandler;
+import cn.nukkit.event.Listener;
+import cn.nukkit.event.player.PlayerJoinEvent;
+import ru.nexora.players.storage.PlayerRepository;
+
+import java.util.UUID;
+
+/** Loads player persistence without blocking Nukkit's main thread. */
+public final class PlayerJoinListener implements Listener {
+    private final NexoraPlugin plugin;
+    private final PlayerRepository repository;
+
+    public PlayerJoinListener(NexoraPlugin plugin, PlayerRepository repository) {
+        this.plugin = plugin;
+        this.repository = repository;
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        UUID uuid = player.getUniqueId();
+        String name = player.getName();
+
+        repository.loadOrCreate(uuid, name).whenComplete((profile, error) -> {
+            if (!plugin.acceptsAsyncCallbacks()) return;
+
+            try {
+                plugin.getServer().getScheduler().scheduleTask(plugin, () -> {
+                    if (!plugin.acceptsAsyncCallbacks()) return;
+                    Player online = plugin.getServer().getPlayer(uuid).orElse(null);
+                    if (online == null) return;
+
+                    if (error != null) {
+                        plugin.getLogger().error("Failed to load profile for " + name, error);
+                        online.sendMessage("§cНе удалось загрузить профиль. Попробуйте перезайти позже.");
+                        return;
+                    }
+
+                    online.sendMessage("§aПрофиль загружен. §7Баланс: §e" + profile.balance() + " §6монет");
+                });
+            } catch (RuntimeException schedulingError) {
+                if (plugin.acceptsAsyncCallbacks()) {
+                    plugin.getLogger().error("Could not schedule profile completion for " + name, schedulingError);
+                }
+            }
+        });
+    }
+}
