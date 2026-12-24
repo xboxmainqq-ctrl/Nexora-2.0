@@ -67,7 +67,7 @@ public final class RankCommandService {
             case "delrank" -> {
                 if (args.length != 1) { sender.sendMessage("§cИспользование: /delrank <игрок>"); return true; }
                 if (!canManage(sender)) { sender.sendMessage("§cНедостаточно прав."); return true; }
-                Player target = plugin.getServer().getPlayer(args[0]).orElse(null);
+                Player target = findOnline(args[0]);
                 if (target == null) { sender.sendMessage("§cИгрок должен быть онлайн."); return true; }
                 if (ranks.rank(target.getUniqueId()).administrative() && !isOwner(sender)) {
                     sender.sendMessage("§cСнимать административные ранги может только OWNER или консоль."); return true;
