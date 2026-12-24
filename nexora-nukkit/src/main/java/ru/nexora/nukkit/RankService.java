@@ -85,13 +85,16 @@ public final class RankService {
                 attachment.setPermission("nexora.dev.debug", true);
                 attachment.setPermission("nexora.dev.reload", true);
             } else if (node.equals("nexora.*")) {
-                attachment.setPermission("nexora.rank.manage", true);
-                attachment.setPermission("nexora.system.manage", true);
-                attachment.setPermission("nexora.command.setspawn", true);
-                attachment.setPermission("nexora.command.delspawn", true);
-                attachment.setPermission("nexora.command.heal", true);
-                attachment.setPermission("nexora.command.feed", true);
-                attachment.setPermission("nexora.command.broadcast", true);
+                for (String permission : new String[]{
+                        "nexora.rank.manage", "nexora.system.manage",
+                        "nexora.command.setspawn", "nexora.command.delspawn",
+                        "nexora.command.heal", "nexora.command.feed", "nexora.command.broadcast",
+                        "nexora.perk.hat", "nexora.perk.feed", "nexora.perk.workbench",
+                        "nexora.perk.enderchest", "nexora.perk.anvil", "nexora.perk.kit",
+                        "nexora.perk.repair", "nexora.staff.chat", "nexora.staff.mute",
+                        "nexora.staff.kick", "nexora.staff.reports", "nexora.staff.ban.temp",
+                        "nexora.staff.build", "nexora.staff.manage", "nexora.dev.debug",
+                        "nexora.dev.reload"}) attachment.setPermission(permission, true);
             } else attachment.setPermission(node, true);
         }
         attachments.put(id, attachment);
