@@ -19,3 +19,10 @@ jobs:
           gradle-version: "8.10.2"
       - name: Build and test
         run: gradle build
+      - name: Upload installable NEXORA plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXORA-plugin-java21-${{ github.sha }}
+          path: nexora-nukkit/build/libs/NEXORA-0.1.0-SNAPSHOT.jar
+          if-no-files-found: error
+          retention-days: 14
