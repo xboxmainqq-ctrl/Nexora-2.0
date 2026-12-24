@@ -1,4 +1,6 @@
 repositories {
+    // Nukkit-MOT publishes/proxies several transitive dependencies here.
+    maven("https://repo.lanink.cn/repository/maven-public/")
     mavenCentral()
 }
 
