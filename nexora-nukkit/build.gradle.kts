@@ -1,7 +1,10 @@
 repositories {
-    // Nukkit-MOT publishes/proxies several transitive dependencies here.
-    maven("https://repo.lanink.cn/repository/maven-public/")
+    // The Nukkit-MOT release is published to Maven Central. Its Cloudburst
+    // snapshot dependencies are hosted by OpenCollab; Lanink is the MOT fallback.
     mavenCentral()
+    maven("https://repo.opencollab.dev/maven-releases/")
+    maven("https://repo.opencollab.dev/maven-snapshots/")
+    maven("https://repo.lanink.cn/repository/maven-public/")
 }
 
 dependencies {
