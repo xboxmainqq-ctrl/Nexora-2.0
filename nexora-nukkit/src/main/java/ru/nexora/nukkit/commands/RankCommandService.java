@@ -45,7 +45,7 @@ public final class RankCommandService {
                     sender.sendMessage("§cАдминистративные ранги может выдавать только OWNER или консоль.");
                     return true;
                 }
-                Player target = plugin.getServer().getPlayer(args[0]).orElse(null);
+                Player target = findOnline(args[0]);
                 if (target == null) { sender.sendMessage("§cИгрок должен быть онлайн."); return true; }
                 Instant expiry = null;
                 if (args.length == 3) {
@@ -80,6 +80,11 @@ public final class RankCommandService {
             default -> { return false; }
         }
     }
+    private Player findOnline(String name) {
+        return plugin.getServer().getOnlinePlayers().values().stream()
+                .filter(player -> player.getName().equalsIgnoreCase(name)).findFirst().orElse(null);
+    }
+
     private boolean canManage(CommandSender sender) {
         return !(sender instanceof Player) || sender.hasPermission("nexora.rank.manage");
     }
