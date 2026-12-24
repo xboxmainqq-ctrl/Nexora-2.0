@@ -7,7 +7,7 @@ import ru.nexora.database.SqliteDatabaseService;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Nukkit-MOT entry point. The adapter owns server lifecycle integration;
@@ -24,14 +24,14 @@ public final class NexoraPlugin extends PluginBase {
             Files.createDirectories(dataDirectory);
 
             database = new SqliteDatabaseService(dataDirectory.resolve("nexora.db"));
-            ModuleContext context = new ModuleContext(dataDirectory, getLogger());
+            ModuleContext context = new ModuleContext(dataDirectory, Logger.getLogger("NEXORA"));
             moduleManager = new ModuleManager(context);
             moduleManager.register(new BootstrapModule());
             moduleManager.enableAll();
 
             getLogger().info("NEXORA Foundation 0.1 enabled on Nukkit-MOT.");
         } catch (Exception exception) {
-            getLogger().log(Level.SEVERE, "NEXORA failed to initialize; disabling plugin.", exception);
+            getLogger().error("NEXORA failed to initialize; disabling plugin: " + exception);
             if (moduleManager != null) {
                 moduleManager.disableAll();
             }
