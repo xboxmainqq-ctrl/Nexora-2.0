@@ -5,7 +5,11 @@ plugins {
 allprojects {
     group = "ru.nexora"
     version = "0.1.0-SNAPSHOT"
-    repositories { mavenCentral() }
+    repositories {
+        // Google-hosted Maven Central mirror helps avoid transient Central rate limits.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        mavenCentral()
+    }
 }
 
 subprojects {
