@@ -60,7 +60,7 @@ public final class PlayerHudService {
         if (sidebar == null) {
             show(player, profile, rank);
         } else {
-            sidebar.setLines(sidebarLines(profile));
+            sidebar.setLines(sidebarLines(profile, rank));
             PlayerScorer scorer = tabScorers.get(player.getUniqueId());
             if (scorer != null && tabScoreboard.getLine(scorer) != null) {
                 tabScoreboard.getLine(scorer).setScore(toScore(profile.balance()));
