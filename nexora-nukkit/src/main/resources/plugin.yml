@@ -60,8 +60,11 @@ commands:
     description: Показывает вашу привилегию
     usage: "/rank"
   ranks:
-    description: Список привилегий NEXORA
+    description: Показывает только донатные привилегии
     usage: "/ranks"
+  staffranks:
+    description: Показывает административные ранги
+    usage: "/staffranks"
   setrank:
     description: Выдаёт привилегию игроку
     usage: "/setrank <игрок> <ранг> [дни]"
