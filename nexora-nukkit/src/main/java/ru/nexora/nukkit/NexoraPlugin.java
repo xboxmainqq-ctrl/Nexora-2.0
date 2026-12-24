@@ -47,6 +47,7 @@ public final class NexoraPlugin extends PluginBase {
 
             hudService = new PlayerHudService();
             commandService = new ServerCommandService(this, dataDirectory);
+            getServer().getPluginManager().registerEvents(commandService, this);
             getServer().getPluginManager().registerEvents(
                     new PlayerJoinListener(this, playerModule.repository(), hudService), this);
             getServer().getPluginManager().registerEvents(
