@@ -23,8 +23,15 @@ public final class RankService {
     }
     public RankDefinition rank(UUID uuid) {
         RankAssignment assignment = assignments.get(uuid);
-        return assignment == null || assignment.expired(Instant.now())
-                ? RankDefinition.get("default") : RankDefinition.get(assignment.rankKey());
+        if (assignment == null) return RankDefinition.get("default");
+        if (assignment.expired(Instant.now())) {
+            assignments.remove(uuid, assignment);
+            repository.remove(uuid);
+            Player online = plugin.getServer().getPlayer(uuid).orElse(null);
+            if (online != null && attachments.containsKey(uuid)) applyPermissions(online);
+            return RankDefinition.get("default");
+        }
+        return RankDefinition.get(assignment.rankKey());
     }
     public void load(Player player) {
         UUID id = player.getUniqueId();
