@@ -1,13 +1,20 @@
 package ru.nexora.nukkit;
 
+import cn.nukkit.Player;
+import cn.nukkit.command.Command;
+import cn.nukkit.command.CommandSender;
 import cn.nukkit.plugin.PluginBase;
 import ru.nexora.api.module.ModuleContext;
 import ru.nexora.core.module.ModuleManager;
 import ru.nexora.database.SqliteDatabaseService;
 import ru.nexora.players.PlayerModule;
+import ru.nexora.players.model.PlayerProfile;
+import ru.nexora.players.storage.PlayerRepository;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
 import java.util.logging.Logger;
 
 /**
@@ -17,9 +24,12 @@ import java.util.logging.Logger;
 public final class NexoraPlugin extends PluginBase {
     private ModuleManager moduleManager;
     private SqliteDatabaseService database;
+    private PlayerModule playerModule;
+    private volatile boolean acceptingAsyncCallbacks = true;
 
     @Override
     public void onEnable() {
+        acceptingAsyncCallbacks = true;
         try {
             Path dataDirectory = getDataFolder().toPath();
             Files.createDirectories(dataDirectory);
@@ -28,11 +38,16 @@ public final class NexoraPlugin extends PluginBase {
             ModuleContext context = new ModuleContext(dataDirectory, Logger.getLogger("NEXORA"), database);
             moduleManager = new ModuleManager(context);
             moduleManager.register(new BootstrapModule());
-            moduleManager.register(new PlayerModule());
+            playerModule = new PlayerModule();
+            moduleManager.register(playerModule);
             moduleManager.enableAll();
 
-            getLogger().info("NEXORA Foundation 0.2 enabled on Nukkit-MOT.");
+            getServer().getPluginManager().registerEvents(
+                    new PlayerJoinListener(this, playerModule.repository()), this);
+
+            getLogger().info("NEXORA Foundation 0.3 enabled on Nukkit-MOT.");
         } catch (Exception exception) {
+            acceptingAsyncCallbacks = false;
             getLogger().error("NEXORA failed to initialize; disabling plugin: " + exception);
             if (moduleManager != null) {
                 moduleManager.disableAll();
@@ -45,7 +60,60 @@ public final class NexoraPlugin extends PluginBase {
     }
 
     @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!command.getName().equalsIgnoreCase("balance")) return false;
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§cЭта команда доступна только игроку.");
+            return true;
+        }
+
+        UUID uuid = player.getUniqueId();
+        PlayerRepository repository = playerModule.repository();
+        player.sendMessage("§7Загружаем баланс...");
+
+        repository.find(uuid).whenComplete((result, error) -> {
+            if (!acceptingAsyncCallbacks) return;
+            try {
+                getServer().getScheduler().scheduleTask(this, () -> {
+                    if (!acceptingAsyncCallbacks) return;
+                    Player online = getServer().getPlayer(uuid).orElse(null);
+                    if (online == null) return;
+
+                    if (error != null) {
+                        getLogger().error("Failed to read balance for " + uuid, unwrap(error));
+                        online.sendMessage("§cНе удалось получить баланс. Попробуйте позже.");
+                        return;
+                    }
+
+                    if (result.isEmpty()) {
+                        online.sendMessage("§cПрофиль ещё не загружен. Перезайдите на сервер.");
+                        return;
+                    }
+
+                    PlayerProfile profile = result.get();
+                    online.sendMessage("§6Ваш баланс: §e" + profile.balance() + " §6монет");
+                });
+            } catch (RuntimeException schedulingError) {
+                if (acceptingAsyncCallbacks) {
+                    getLogger().error("Could not schedule balance response for " + uuid, schedulingError);
+                }
+            }
+        });
+        return true;
+    }
+
+    boolean acceptsAsyncCallbacks() {
+        return acceptingAsyncCallbacks;
+    }
+
+    private Throwable unwrap(Throwable error) {
+        return error instanceof CompletionException && error.getCause() != null
+                ? error.getCause() : error;
+    }
+
+    @Override
     public void onDisable() {
+        acceptingAsyncCallbacks = false;
         if (moduleManager != null) {
             moduleManager.disableAll();
         }
