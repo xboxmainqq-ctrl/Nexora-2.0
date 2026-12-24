@@ -56,7 +56,7 @@ public final class NexoraPlugin extends PluginBase {
             getServer().getPluginManager().registerEvents(commandService, this);
             // Bind the declared plugin.yml commands explicitly. This avoids relying on
             // PluginCommand's implicit executor and makes missing registrations visible.
-            for (String commandName : new String[]{"balance", "spawn", "setspawn", "delspawn", "msg", "reply", "online", "ping", "rules", "heal", "feed", "broadcast", "help", "rank", "ranks", "setrank", "delrank"}) {
+            for (String commandName : new String[]{"balance", "spawn", "setspawn", "delspawn", "msg", "reply", "online", "ping", "rules", "heal", "feed", "broadcast", "help", "rank", "ranks", "staffranks", "setrank", "delrank"}) {
                 var registered = getCommand(commandName);
                 if (registered == null) {
                     getLogger().warning("Command '" + commandName + "' was not registered from plugin.yml; use /NEXORA:" + commandName + " if another plugin owns its label.");
