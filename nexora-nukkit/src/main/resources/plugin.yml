@@ -56,6 +56,20 @@ commands:
     description: Показывает список команд NEXORA
     usage: "/help"
     aliases: [nexora]
+  rank:
+    description: Показывает вашу привилегию
+    usage: "/rank"
+  ranks:
+    description: Список привилегий NEXORA
+    usage: "/ranks"
+  setrank:
+    description: Выдаёт привилегию игроку
+    usage: "/setrank <игрок> <ранг> [дни]"
+    permission: nexora.rank.manage
+  delrank:
+    description: Снимает привилегию игрока
+    usage: "/delrank <игрок>"
+    permission: nexora.rank.manage
 permissions:
   nexora.command.setspawn:
     description: Позволяет устанавливать точку спавна NEXORA
@@ -72,22 +86,6 @@ permissions:
   nexora.command.broadcast:
     description: Позволяет отправлять объявления сервера
     default: op
-
-  rank:
-    description: Показывает вашу привилегию
-    usage: "/rank"
-  ranks:
-    description: Список привилегий NEXORA
-    usage: "/ranks"
-  setrank:
-    description: Выдаёт привилегию игроку
-    usage: "/setrank <игрок> <ранг> [дни]"
-    permission: nexora.rank.manage
-  delrank:
-    description: Снимает привилегию игрока
-    usage: "/delrank <игрок>"
-    permission: nexora.rank.manage
-
   nexora.rank.manage:
     description: Управление привилегиями NEXORA
     default: op
