@@ -27,7 +27,8 @@ Some perk nodes (hat, workbench, ender chest, anvil, repair, kit) are integratio
 ## Commands
 
 - `/rank` — view your current rank.
-- `/ranks` — list donor and staff ranks.
+- `/ranks` — list donor ranks only.
+- `/staffranks` — list administrative ranks only.
 - `/setrank <player> <rank> [days]` — assign a rank to an online player. Omit days for permanent.
 - `/delrank <player>` — remove a rank from an online player.
 
@@ -35,4 +36,4 @@ Rank management requires `nexora.rank.manage`. Administrative ranks can only be 
 
 ## Chat and scoreboard
 
-Public chat displays the rank prefix and rank color. The sidebar displays player name, rank, balance, kills and deaths using a bright gold/blue/white palette.
+Public chat uses the rank prefix, rank color, and a simple ASCII colon separator for broad Bedrock font compatibility. The sidebar displays player name, rank, balance, kills and deaths using a bright gold/blue/white palette.
