@@ -122,6 +122,51 @@ public final class PlayerRepository {
         return result;
     }
 
+
+    /**
+     * Records a death and, when applicable, credits a distinct player killer.
+     * Both counters are changed in one database transaction.
+     */
+    public CompletableFuture<java.util.List<PlayerProfile>> recordDeath(UUID victimUuid, UUID killerUuid) {
+        Objects.requireNonNull(victimUuid, "victimUuid");
+        CompletableFuture<java.util.List<PlayerProfile>> result = new CompletableFuture<>();
+        database.execute(connection -> {
+            boolean previousAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                try (PreparedStatement death = connection.prepareStatement(
+                        "UPDATE nx_players SET deaths = deaths + 1 WHERE uuid = ?")) {
+                    death.setString(1, victimUuid.toString());
+                    if (death.executeUpdate() != 1) {
+                        throw new IllegalStateException("Victim profile not found");
+                    }
+                }
+                boolean creditedKiller = killerUuid != null && !killerUuid.equals(victimUuid);
+                if (creditedKiller) {
+                    try (PreparedStatement kill = connection.prepareStatement(
+                            "UPDATE nx_players SET kills = kills + 1 WHERE uuid = ?")) {
+                        kill.setString(1, killerUuid.toString());
+                        creditedKiller = kill.executeUpdate() == 1;
+                    }
+                }
+                java.util.List<PlayerProfile> updated = new java.util.ArrayList<>();
+                updated.add(readProfile(connection, victimUuid).orElseThrow());
+                if (creditedKiller) readProfile(connection, killerUuid).ifPresent(updated::add);
+                connection.commit();
+                result.complete(java.util.List.copyOf(updated));
+            } catch (Exception exception) {
+                connection.rollback();
+                throw exception;
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
+            }
+        }).exceptionally(error -> {
+            result.completeExceptionally(unwrap(error));
+            return null;
+        });
+        return result;
+    }
+
     private Optional<PlayerProfile> readProfile(java.sql.Connection connection, UUID uuid) throws SQLException {
         try (PreparedStatement query = connection.prepareStatement("""
                 SELECT uuid, last_known_name, balance, kills, deaths, first_seen, last_seen
