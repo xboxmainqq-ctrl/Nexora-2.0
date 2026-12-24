@@ -4,6 +4,7 @@ import cn.nukkit.Player;
 import cn.nukkit.event.EventHandler;
 import cn.nukkit.event.Listener;
 import cn.nukkit.event.player.PlayerJoinEvent;
+import cn.nukkit.event.player.PlayerQuitEvent;
 import ru.nexora.players.storage.PlayerRepository;
 
 import java.util.UUID;
@@ -12,10 +13,12 @@ import java.util.UUID;
 public final class PlayerJoinListener implements Listener {
     private final NexoraPlugin plugin;
     private final PlayerRepository repository;
+    private final PlayerHudService hud;
 
-    public PlayerJoinListener(NexoraPlugin plugin, PlayerRepository repository) {
+    public PlayerJoinListener(NexoraPlugin plugin, PlayerRepository repository, PlayerHudService hud) {
         this.plugin = plugin;
         this.repository = repository;
+        this.hud = hud;
     }
 
     @EventHandler
@@ -39,6 +42,7 @@ public final class PlayerJoinListener implements Listener {
                         return;
                     }
 
+                    hud.show(online, profile);
                     online.sendMessage("§aПрофиль загружен. §7Баланс: §e" + profile.balance() + " §6монет");
                 });
             } catch (RuntimeException schedulingError) {
@@ -47,5 +51,10 @@ public final class PlayerJoinListener implements Listener {
                 }
             }
         });
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        hud.hide(event.getPlayer());
     }
 }
