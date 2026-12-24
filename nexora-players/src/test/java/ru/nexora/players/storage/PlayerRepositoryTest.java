@@ -49,8 +49,6 @@ class PlayerRepositoryTest {
     }
 
     @Test
-
-    @Test
     void recordsDeathsAndCreditsOnlyDistinctExistingPlayerKillers() throws Exception {
         try (SqliteDatabaseService database =
                      new SqliteDatabaseService(temporaryDirectory.resolve("combat-test.db"))) {
@@ -73,6 +71,7 @@ class PlayerRepositoryTest {
         }
     }
 
+    @Test
     void rejectsBlankPlayerNames() throws Exception {
         try (SqliteDatabaseService database =
                      new SqliteDatabaseService(temporaryDirectory.resolve("validation-test.db"))) {
