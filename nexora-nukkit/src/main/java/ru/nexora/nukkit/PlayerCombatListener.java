@@ -40,7 +40,7 @@ public final class PlayerCombatListener implements Listener {
                     }
                     for (var profile : profiles) {
                         Player online = plugin.getServer().getPlayer(profile.uuid()).orElse(null);
-                        if (online != null) hud.update(online, profile);
+                        if (online != null) plugin.refreshPlayerHud(online);
                     }
                 });
             } catch (RuntimeException schedulingError) {
