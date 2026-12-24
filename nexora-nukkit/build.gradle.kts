@@ -95,7 +95,13 @@ tasks.register("generateRankBadgeAtlas") {
     }
 }
 
-tasks.jar {\n    dependsOn("generateRankBadgeAtlas")\n    from(generatedBadgeAtlas) { into("assets/resource_pack/font") }
+tasks.processResources {
+    dependsOn("generateRankBadgeAtlas")
+    exclude("assets/resource_pack/font/glyph_E2.png")
+    from(generatedBadgeAtlas) { into("assets/resource_pack/font") }
+}
+
+tasks.jar {
     archiveBaseName.set("NEXORA")
     archiveVersion.set(project.version.toString())
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
