@@ -10,6 +10,7 @@ import ru.nexora.database.SqliteDatabaseService;
 import ru.nexora.players.PlayerModule;
 import ru.nexora.players.model.PlayerProfile;
 import ru.nexora.players.storage.PlayerRepository;
+import ru.nexora.nukkit.commands.ServerCommandService;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +27,7 @@ public final class NexoraPlugin extends PluginBase {
     private SqliteDatabaseService database;
     private PlayerModule playerModule;
     private PlayerHudService hudService;
+    private ServerCommandService commandService;
     private volatile boolean acceptingAsyncCallbacks = true;
 
     @Override
@@ -44,6 +46,7 @@ public final class NexoraPlugin extends PluginBase {
             moduleManager.enableAll();
 
             hudService = new PlayerHudService();
+            commandService = new ServerCommandService(this, dataDirectory);
             getServer().getPluginManager().registerEvents(
                     new PlayerJoinListener(this, playerModule.repository(), hudService), this);
             getServer().getPluginManager().registerEvents(
@@ -65,6 +68,7 @@ public final class NexoraPlugin extends PluginBase {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (commandService != null && commandService.handle(sender, command.getName(), label, args)) return true;
         if (!command.getName().equalsIgnoreCase("balance")) return false;
         if (!(sender instanceof Player player)) {
             sender.sendMessage("§cЭта команда доступна только игроку.");
@@ -126,6 +130,7 @@ public final class NexoraPlugin extends PluginBase {
         if (moduleManager != null) {
             moduleManager.disableAll();
         }
+        commandService = null;
         if (database != null) {
             database.close();
             database = null;
