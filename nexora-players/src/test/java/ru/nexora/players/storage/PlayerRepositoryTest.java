@@ -49,6 +49,30 @@ class PlayerRepositoryTest {
     }
 
     @Test
+
+    @Test
+    void recordsDeathsAndCreditsOnlyDistinctExistingPlayerKillers() throws Exception {
+        try (SqliteDatabaseService database =
+                     new SqliteDatabaseService(temporaryDirectory.resolve("combat-test.db"))) {
+            new MigrationRunner(database).migrate(List.of(new PlayerSchemaMigration())).get();
+            PlayerRepository repository = new PlayerRepository(database);
+            UUID victimId = UUID.randomUUID();
+            UUID killerId = UUID.randomUUID();
+            repository.loadOrCreate(victimId, "Victim").get();
+            repository.loadOrCreate(killerId, "Killer").get();
+
+            var firstDeath = repository.recordDeath(victimId, killerId).get();
+            assertEquals(2, firstDeath.size());
+            assertEquals(1L, repository.find(victimId).get().orElseThrow().deaths());
+            assertEquals(1L, repository.find(killerId).get().orElseThrow().kills());
+
+            repository.recordDeath(victimId, victimId).get();
+            repository.recordDeath(victimId, null).get();
+            assertEquals(3L, repository.find(victimId).get().orElseThrow().deaths());
+            assertEquals(1L, repository.find(killerId).get().orElseThrow().kills());
+        }
+    }
+
     void rejectsBlankPlayerNames() throws Exception {
         try (SqliteDatabaseService database =
                      new SqliteDatabaseService(temporaryDirectory.resolve("validation-test.db"))) {
