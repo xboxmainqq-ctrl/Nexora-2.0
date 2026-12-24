@@ -4,3 +4,8 @@ version: "0.1.0"
 api: ["1.0.0"]
 author: NEXORA
 description: Hybrid Grief server foundation for Nukkit-MOT
+commands:
+  balance:
+    description: Показывает баланс игрока
+    usage: "/balance"
+    aliases: [money]
