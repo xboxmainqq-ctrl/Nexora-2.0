@@ -2,6 +2,9 @@ package ru.nexora.nukkit.commands;
 
 import cn.nukkit.Player;
 import cn.nukkit.command.CommandSender;
+import cn.nukkit.event.EventHandler;
+import cn.nukkit.event.Listener;
+import cn.nukkit.event.player.PlayerQuitEvent;
 import cn.nukkit.level.Level;
 import cn.nukkit.level.Location;
 import ru.nexora.nukkit.NexoraPlugin;
@@ -14,7 +17,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-public final class ServerCommandService {
+public final class ServerCommandService implements Listener {
     private static final String PREFIX = "§6NEXORA §8» §r";
     private final NexoraPlugin plugin;
     private final SpawnStorage spawnStorage;
@@ -48,6 +51,9 @@ public final class ServerCommandService {
         if (name.equals("online") || name.equals("list") || used.equals("online") || used.equals("list")) return online(sender, args);
         if (name.equals("ping") || used.equals("ping")) return ping(sender, args);
         if (name.equals("rules") || used.equals("rules")) return rules(sender, args);
+        if (name.equals("heal") || used.equals("heal")) return heal(sender, args);
+        if (name.equals("feed") || used.equals("feed")) return feed(sender, args);
+        if (name.equals("broadcast") || used.equals("broadcast") || used.equals("bc")) return broadcast(sender, args);
         if (name.equals("help") || name.equals("nexora") || used.equals("help") || used.equals("nexora")) return help(sender, args);
         return false;
     }
@@ -155,6 +161,69 @@ public final class ServerCommandService {
         return true;
     }
 
+
+    private boolean heal(CommandSender sender, String[] args) {
+        Player target = resolveAdminTarget(sender, args, "nexora.command.heal", "/heal [игрок]");
+        if (target == null) return true;
+        target.setHealth(target.getMaxHealth());
+        sender.sendMessage(PREFIX + "§aЗдоровье игрока §f" + target.getName() + " §aвосстановлено.");
+        if (sender != target) target.sendMessage(PREFIX + "§aВаше здоровье восстановлено администрацией.");
+        return true;
+    }
+
+    private boolean feed(CommandSender sender, String[] args) {
+        Player target = resolveAdminTarget(sender, args, "nexora.command.feed", "/feed [игрок]");
+        if (target == null) return true;
+        target.getFoodData().setLevel(20, 20.0f);
+        sender.sendMessage(PREFIX + "§aГолод игрока §f" + target.getName() + " §aвосстановлен.");
+        if (sender != target) target.sendMessage(PREFIX + "§aВаш голод восстановлен администрацией.");
+        return true;
+    }
+
+    private boolean broadcast(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("nexora.command.broadcast")) {
+            sender.sendMessage(PREFIX + "§cНедостаточно прав.");
+            return true;
+        }
+        if (args.length == 0) {
+            sender.sendMessage(PREFIX + "§cИспользование: /broadcast <сообщение>");
+            return true;
+        }
+        String message = join(args, 0).trim();
+        if (message.isEmpty() || message.length() > 256) {
+            sender.sendMessage(PREFIX + "§cСообщение должно содержать от 1 до 256 символов.");
+            return true;
+        }
+        plugin.getServer().broadcastMessage("§6§lОБЪЯВЛЕНИЕ §8» §f" + message);
+        return true;
+    }
+
+    private Player resolveAdminTarget(CommandSender sender, String[] args, String permission, String usage) {
+        if (!sender.hasPermission(permission)) {
+            sender.sendMessage(PREFIX + "§cНедостаточно прав.");
+            return null;
+        }
+        if (args.length > 1) {
+            sender.sendMessage(PREFIX + "§cИспользование: " + usage);
+            return null;
+        }
+        if (args.length == 1) {
+            Player target = findOnline(args[0]);
+            if (target == null) sender.sendMessage(PREFIX + "§cИгрок не найден или не в сети.");
+            return target;
+        }
+        if (sender instanceof Player player) return player;
+        sender.sendMessage(PREFIX + "§cИз консоли укажите игрока: " + usage);
+        return null;
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID leaving = event.getPlayer().getUniqueId();
+        lastMessaged.remove(leaving);
+        lastMessaged.entrySet().removeIf(entry -> entry.getValue().equals(leaving));
+    }
+
     private boolean help(CommandSender sender, String[] args) {
         if (!noArgs(sender, args)) return true;
         sender.sendMessage("§6§lКоманды NEXORA");
@@ -165,6 +234,9 @@ public final class ServerCommandService {
         sender.sendMessage("§e/online §7— игроки онлайн");
         sender.sendMessage("§e/ping §7— ваш пинг");
         sender.sendMessage("§e/rules §7— правила сервера");
+        sender.sendMessage("§e/heal [игрок] §7— восстановить здоровье (админ)");
+        sender.sendMessage("§e/feed [игрок] §7— восстановить голод (админ)");
+        sender.sendMessage("§e/broadcast <текст> §7— объявление (админ)");
         sender.sendMessage("§e/setspawn §7— установить спавн (админ)");
         sender.sendMessage("§e/delspawn §7— удалить спавн (админ)");
         return true;
