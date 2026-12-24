@@ -31,10 +31,17 @@ public final class SqliteDatabaseService implements DatabaseService {
             thread.setDaemon(true);
             return thread;
         });
-        try (Connection connection = openConnection()) {
-            connection.createStatement().execute("PRAGMA journal_mode=WAL");
-            connection.createStatement().execute("PRAGMA foreign_keys=ON");
-            connection.createStatement().execute("PRAGMA busy_timeout=5000");
+        try (Connection connection = openConnection();
+             java.sql.Statement statement = connection.createStatement()) {
+            // journal_mode returns a ResultSet; consume and close it before
+            // issuing the remaining connection-level PRAGMAs.
+            try (java.sql.ResultSet result = statement.executeQuery("PRAGMA journal_mode=WAL")) {
+                while (result.next()) {
+                    // Consume the returned journal mode.
+                }
+            }
+            statement.execute("PRAGMA foreign_keys=ON");
+            statement.execute("PRAGMA busy_timeout=5000");
         }
     }
 
