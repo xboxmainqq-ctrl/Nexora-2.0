@@ -21,7 +21,72 @@ dependencies {
     compileOnly("com.nukkit-mot:nukkit-mot:1.26.70-R1")
 }
 
-tasks.jar {
+// Generate the Bedrock glyph page at build time so the badge labels and artwork
+// cannot drift apart from RankDefinition's U+E200..U+E212 assignments.
+val generatedBadgeAtlas = layout.buildDirectory.file("generated/rank-badges/font/glyph_E2.png")
+tasks.register("generateRankBadgeAtlas") {
+    outputs.file(generatedBadgeAtlas)
+    doLast {
+        val size = 512
+        val cell = size / 16
+        val image = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        val g = image.createGraphics()
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        val badges = listOf(
+            Triple("VIP", 0x36B86A, 0x174F35),
+            Triple("PREMIUM", 0x32B9D5, 0x15536A),
+            Triple("HERO", 0xE6B83F, 0x72501A),
+            Triple("ELITE", 0xB96BE0, 0x52236F),
+            Triple("OVERLORD", 0xE58B36, 0x713A19),
+            Triple("LEGEND", 0xE45A55, 0x752B2A),
+            Triple("PHANTOM", 0x9656C8, 0x45205F),
+            Triple("TITAN", 0x38AFC0, 0x15515C),
+            Triple("DIVINE", 0x54C9D5, 0x1B6870),
+            Triple("NEXUS", 0xE6A43B, 0x754719),
+            Triple("HELPER", 0x42B96B, 0x1C5B35),
+            Triple("BUILDER", 0x5FAD55, 0x2A5926),
+            Triple("MODERATOR", 0x4F8FE0, 0x234879),
+            Triple("SR.MODERATOR", 0x477ED0, 0x1D3F70),
+            Triple("ADMIN", 0xE45454, 0x762323),
+            Triple("SR.ADMIN", 0xB83B45, 0x641B25),
+            Triple("DEVELOPER", 0x38B8D0, 0x155B69),
+            Triple("CURATOR", 0xB56BDB, 0x54266F),
+            Triple("OWNER", 0xE5AD38, 0x79501A)
+        )
+        badges.forEachIndexed { index, badge ->
+            val x = (index % 16) * cell
+            val y = (index / 16) * cell
+            val light = java.awt.Color(badge.second)
+            val dark = java.awt.Color(badge.third)
+            g.paint = java.awt.GradientPaint(x.toFloat(), y.toFloat(), light, x.toFloat(), (y + cell).toFloat(), dark)
+            g.fillRoundRect(x + 1, y + 7, cell - 2, cell - 14, 8, 8)
+            g.color = java.awt.Color(255, 255, 255, 220)
+            g.stroke = java.awt.BasicStroke(1.2f)
+            g.drawRoundRect(x + 1, y + 7, cell - 3, cell - 15, 8, 8)
+            g.color = java.awt.Color(255, 255, 255, 55)
+            g.drawLine(x + 5, y + 10, x + cell - 6, y + 10)
+            var fontSize = 9f
+            var font = java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD, fontSize.toInt())
+            while (fontSize > 5f && g.getFontMetrics(font).stringWidth(badge.first) > cell - 5) {
+                fontSize -= 0.5f
+                font = java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD, fontSize.toInt())
+            }
+            g.font = font
+            g.color = java.awt.Color.WHITE
+            val metrics = g.fontMetrics
+            val textX = x + (cell - metrics.stringWidth(badge.first)) / 2
+            val textY = y + (cell - metrics.height) / 2 + metrics.ascent
+            g.drawString(badge.first, textX, textY)
+        }
+        g.dispose()
+        val output = generatedBadgeAtlas.get().asFile
+        output.parentFile.mkdirs()
+        javax.imageio.ImageIO.write(image, "png", output)
+    }
+}
+
+tasks.jar {\n    dependsOn("generateRankBadgeAtlas")\n    from(generatedBadgeAtlas) { into("assets/resource_pack/font") }
     archiveBaseName.set("NEXORA")
     archiveVersion.set(project.version.toString())
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
