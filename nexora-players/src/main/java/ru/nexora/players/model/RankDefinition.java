@@ -10,39 +10,50 @@ public record RankDefinition(String key, String displayName, String prefix, Stri
         permissions = List.copyOf(permissions);
     }
 
-    private static RankDefinition donor(String key, String color, int homes, String... perks) {
-        return new RankDefinition(key, key, "[" + key + "]", color, false, homes, List.of(perks));
+    private static String badge(int codePoint) {
+        return new String(Character.toChars(codePoint));
     }
-    private static RankDefinition staff(String key, String color, String... perms) {
-        return new RankDefinition(key, key, "[" + key + "]", color, true, 0, List.of(perms));
+
+    private static RankDefinition donor(String key, String color, int homes, int glyph, String... perks) {
+        return new RankDefinition(key, key, badge(glyph), color, false, homes, List.of(perks));
+    }
+
+    private static RankDefinition staff(String key, String color, int glyph, String... perms) {
+        return new RankDefinition(key, key, badge(glyph), color, true, 0, List.of(perms));
     }
 
     private static final Map<String, RankDefinition> RANKS = Map.ofEntries(
-        Map.entry("default", new RankDefinition("default","Игрок","[Игрок]","§7",false,1,List.of())),
-        Map.entry("vip", donor("VIP","§a",2,"nexora.perk.hat")),
-        Map.entry("premium", donor("PREMIUM","§b",3,"nexora.perk.hat","nexora.perk.feed")),
-        Map.entry("hero", donor("HERO","§e",4,"nexora.perk.hat","nexora.perk.feed","nexora.perk.workbench")),
-        Map.entry("elite", donor("ELITE","§d",5,"nexora.perk.enderchest","nexora.perk.workbench")),
-        Map.entry("overlord", donor("OVERLORD","§6",7,"nexora.perk.enderchest","nexora.perk.anvil")),
-        Map.entry("legend", donor("LEGEND","§c",8,"nexora.perk.enderchest","nexora.perk.anvil","nexora.perk.kit")),
-        Map.entry("phantom", donor("PHANTOM","§5",10,"nexora.perk.repair","nexora.perk.enderchest")),
-        Map.entry("titan", donor("TITAN","§3",12,"nexora.perk.repair","nexora.perk.anvil")),
-        Map.entry("divine", donor("DIVINE","§b",15,"nexora.perk.repair","nexora.perk.workbench")),
-        Map.entry("nexus", donor("NEXUS","§6",20,"nexora.perk.repair","nexora.perk.anvil","nexora.perk.kit")),
-        Map.entry("helper", staff("HELPER","§a","nexora.staff.chat","nexora.staff.mute")),
-        Map.entry("builder", staff("BUILDER","§2","nexora.staff.build")),
-        Map.entry("moderator", staff("MODERATOR","§9","nexora.staff.mute","nexora.staff.kick","nexora.staff.reports")),
-        Map.entry("srmoderator", staff("SR.MODERATOR","§9","nexora.staff.mute","nexora.staff.kick","nexora.staff.ban.temp","nexora.staff.reports")),
-        Map.entry("admin", staff("ADMIN","§c","nexora.staff.*")),
-        Map.entry("sradmin", staff("SR.ADMIN","§4","nexora.staff.*","nexora.system.manage")),
-        Map.entry("developer", staff("DEVELOPER","§b","nexora.dev.*")),
-        Map.entry("curator", staff("CURATOR","§d","nexora.staff.*","nexora.staff.manage")),
-        Map.entry("owner", staff("OWNER","§6","nexora.*"))
+        Map.entry("default", new RankDefinition("default","Игрок","§7[Игрок]","§7",false,1,List.of())),
+        Map.entry("vip", donor("VIP","§a",2,0xE000,"nexora.perk.hat")),
+        Map.entry("premium", donor("PREMIUM","§b",3,0xE001,"nexora.perk.hat","nexora.perk.feed")),
+        Map.entry("hero", donor("HERO","§e",4,0xE002,"nexora.perk.hat","nexora.perk.feed","nexora.perk.workbench")),
+        Map.entry("elite", donor("ELITE","§d",5,0xE003,"nexora.perk.enderchest","nexora.perk.workbench")),
+        Map.entry("overlord", donor("OVERLORD","§6",7,0xE004,"nexora.perk.enderchest","nexora.perk.anvil")),
+        Map.entry("legend", donor("LEGEND","§c",8,0xE005,"nexora.perk.enderchest","nexora.perk.anvil","nexora.perk.kit")),
+        Map.entry("phantom", donor("PHANTOM","§5",10,0xE006,"nexora.perk.repair","nexora.perk.enderchest")),
+        Map.entry("titan", donor("TITAN","§3",12,0xE007,"nexora.perk.repair","nexora.perk.anvil")),
+        Map.entry("divine", donor("DIVINE","§b",15,0xE008,"nexora.perk.repair","nexora.perk.workbench")),
+        Map.entry("nexus", donor("NEXUS","§6",20,0xE009,"nexora.perk.repair","nexora.perk.anvil","nexora.perk.kit")),
+        Map.entry("helper", staff("HELPER","§a",0xE00A,"nexora.staff.chat","nexora.staff.mute")),
+        Map.entry("builder", staff("BUILDER","§2",0xE00B,"nexora.staff.build")),
+        Map.entry("moderator", staff("MODERATOR","§9",0xE00C,"nexora.staff.mute","nexora.staff.kick","nexora.staff.reports")),
+        Map.entry("srmoderator", staff("SR.MODERATOR","§9",0xE00D,"nexora.staff.mute","nexora.staff.kick","nexora.staff.ban.temp","nexora.staff.reports")),
+        Map.entry("admin", staff("ADMIN","§c",0xE00E,"nexora.staff.*")),
+        Map.entry("sradmin", staff("SR.ADMIN","§4",0xE00F,"nexora.staff.*","nexora.system.manage")),
+        Map.entry("developer", staff("DEVELOPER","§b",0xE010,"nexora.dev.*")),
+        Map.entry("curator", staff("CURATOR","§d",0xE011,"nexora.staff.*","nexora.staff.manage")),
+        Map.entry("owner", staff("OWNER","§6",0xE012,"nexora.*"))
     );
 
     public static RankDefinition get(String key) {
         return key == null ? RANKS.get("default") : RANKS.getOrDefault(key.toLowerCase(), RANKS.get("default"));
     }
-    public static boolean exists(String key) { return key != null && RANKS.containsKey(key.toLowerCase()); }
-    public static Map<String, RankDefinition> all() { return RANKS; }
+
+    public static boolean exists(String key) {
+        return key != null && RANKS.containsKey(key.toLowerCase());
+    }
+
+    public static Map<String, RankDefinition> all() {
+        return RANKS;
+    }
 }

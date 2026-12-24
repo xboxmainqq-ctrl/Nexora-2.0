@@ -5,7 +5,7 @@ import cn.nukkit.event.Listener;
 import cn.nukkit.event.player.PlayerChatEvent;
 import ru.nexora.players.model.RankDefinition;
 
-/** Applies rank prefix and a Bedrock-friendly plain-text separator to public chat. */
+/** Applies a custom Bedrock font badge and a clean separator to public chat. */
 public final class RankChatListener implements Listener {
     private final RankService ranks;
 
@@ -16,7 +16,7 @@ public final class RankChatListener implements Listener {
     @EventHandler
     public void onChat(PlayerChatEvent event) {
         RankDefinition rank = ranks.rank(event.getPlayer().getUniqueId());
-        // Keep the format limited to standard Minecraft formatting codes and ASCII punctuation.
-        event.setFormat(rank.color() + rank.prefix() + " §f" + event.getPlayer().getName() + "§7: §f%2$s");
+        // The badge is a full-colour PUA glyph supplied by the NEXORA resource pack.
+        event.setFormat(rank.prefix() + " §f" + event.getPlayer().getName() + "§7: §f%2$s");
     }
 }
