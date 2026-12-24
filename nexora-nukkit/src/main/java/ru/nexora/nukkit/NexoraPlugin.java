@@ -11,6 +11,7 @@ import ru.nexora.players.PlayerModule;
 import ru.nexora.players.model.PlayerProfile;
 import ru.nexora.players.storage.PlayerRepository;
 import ru.nexora.nukkit.commands.ServerCommandService;
+import ru.nexora.nukkit.commands.RankCommandService;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +29,8 @@ public final class NexoraPlugin extends PluginBase {
     private PlayerModule playerModule;
     private PlayerHudService hudService;
     private ServerCommandService commandService;
+    private RankService rankService;
+    private RankCommandService rankCommandService;
     private volatile boolean acceptingAsyncCallbacks = true;
 
     @Override
@@ -46,11 +49,14 @@ public final class NexoraPlugin extends PluginBase {
             moduleManager.enableAll();
 
             hudService = new PlayerHudService();
+            rankService = new RankService(this, playerModule.rankRepository());
+            rankCommandService = new RankCommandService(this, rankService);
+            getServer().getPluginManager().registerEvents(new RankChatListener(rankService), this);
             commandService = new ServerCommandService(this, dataDirectory);
             getServer().getPluginManager().registerEvents(commandService, this);
             // Bind the declared plugin.yml commands explicitly. This avoids relying on
             // PluginCommand's implicit executor and makes missing registrations visible.
-            for (String commandName : new String[]{"balance", "spawn", "setspawn", "delspawn", "msg", "reply", "online", "ping", "rules", "heal", "feed", "broadcast", "help"}) {
+            for (String commandName : new String[]{"balance", "spawn", "setspawn", "delspawn", "msg", "reply", "online", "ping", "rules", "heal", "feed", "broadcast", "help", "rank", "ranks", "setrank", "delrank"}) {
                 var registered = getCommand(commandName);
                 if (registered == null) {
                     getLogger().warning("Command '" + commandName + "' was not registered from plugin.yml; use /NEXORA:" + commandName + " if another plugin owns its label.");
@@ -59,7 +65,7 @@ public final class NexoraPlugin extends PluginBase {
                 }
             }
             getServer().getPluginManager().registerEvents(
-                    new PlayerJoinListener(this, playerModule.repository(), hudService), this);
+                    new PlayerJoinListener(this, playerModule.repository(), hudService, rankService), this);
             getServer().getPluginManager().registerEvents(
                     new PlayerCombatListener(this, playerModule.repository(), hudService), this);
 
@@ -79,6 +85,7 @@ public final class NexoraPlugin extends PluginBase {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (rankCommandService != null && rankCommandService.handle(sender, command.getName(), args)) return true;
         if (commandService != null && commandService.handle(sender, command.getName(), label, args)) return true;
         if (!command.getName().equalsIgnoreCase("balance")) return false;
         if (!(sender instanceof Player player)) {
@@ -122,6 +129,18 @@ public final class NexoraPlugin extends PluginBase {
         return true;
     }
 
+    void refreshPlayerHud(Player player) {
+        if (playerModule == null || hudService == null || rankService == null) return;
+        UUID uuid = player.getUniqueId();
+        playerModule.repository().find(uuid).whenComplete((profile, error) -> {
+            if (!acceptingAsyncCallbacks || error != null || profile.isEmpty()) return;
+            getServer().getScheduler().scheduleTask(this, () -> {
+                Player online = getServer().getPlayer(uuid).orElse(null);
+                if (online != null && acceptingAsyncCallbacks) hudService.update(online, profile.get(), rankService.rank(uuid));
+            });
+        });
+    }
+
     boolean acceptsAsyncCallbacks() {
         return acceptingAsyncCallbacks;
     }
@@ -142,6 +161,8 @@ public final class NexoraPlugin extends PluginBase {
             moduleManager.disableAll();
         }
         commandService = null;
+        rankCommandService = null;
+        rankService = null;
         if (database != null) {
             database.close();
             database = null;
