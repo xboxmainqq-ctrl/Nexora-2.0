@@ -117,7 +117,7 @@ public final class NexoraPlugin extends PluginBase {
                     }
 
                     PlayerProfile profile = result.get();
-                    if (hudService != null) hudService.update(online, profile);
+                    if (hudService != null) hudService.update(online, profile, rankService == null ? ru.nexora.players.model.RankDefinition.get("default") : rankService.rank(uuid));
                     online.sendMessage("§6Ваш баланс: §e" + profile.balance() + " §6монет");
                 });
             } catch (RuntimeException schedulingError) {
