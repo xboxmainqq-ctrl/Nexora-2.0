@@ -21,7 +21,7 @@ On startup, check the Nukkit-MOT console for a message that the resource pack in
 
 ## Client compatibility and troubleshooting
 
-Players must accept/download the server resource pack for the custom badges to render. Without it, private-use code points appear as empty boxes or missing-glyph symbols. If Nukkit-MOT reports the pack as loaded but a player still sees a box, check that the client accepted the pack, reconnect after a full server restart, and test the exact Bedrock 1.26.60 client. Do not enable a required-pack policy until the live client test succeeds.
+The pack version is bumped whenever glyph artwork changes so Bedrock does not keep serving a cached older copy under the same UUID/version. Players must accept/download the server resource pack for the custom badges to render. Without it, private-use code points appear as empty boxes or missing-glyph symbols. If Nukkit-MOT reports the pack as loaded but a player still sees a box, check that the client accepted the pack, reconnect after a full server restart, and test the exact Bedrock 1.26.60 client. Do not enable a required-pack policy until the live client test succeeds.
 
 The Gradle `check` task now verifies that the installable plugin JAR contains the pack manifest and a readable square 16×16 glyph atlas. This validates packaging, not actual in-game rendering.
 
