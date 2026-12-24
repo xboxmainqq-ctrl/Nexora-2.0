@@ -59,5 +59,6 @@ public final class PlayerJoinListener implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         hud.hide(event.getPlayer());
+        ranks.unload(event.getPlayer());
     }
 }
