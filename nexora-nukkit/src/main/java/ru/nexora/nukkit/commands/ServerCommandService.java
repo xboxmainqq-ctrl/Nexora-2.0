@@ -23,6 +23,7 @@ public final class ServerCommandService implements Listener {
     private final SpawnStorage spawnStorage;
     private final Path rulesFile;
     private final Map<UUID, UUID> lastMessaged = new HashMap<>();
+    private final Map<UUID, Long> lastPerkFeed = new HashMap<>();
 
     public ServerCommandService(NexoraPlugin plugin, Path dataDirectory) throws IOException {
         this.plugin = plugin;
@@ -172,6 +173,18 @@ public final class ServerCommandService implements Listener {
     }
 
     private boolean feed(CommandSender sender, String[] args) {
+        if (sender instanceof Player player && args.length == 0 && player.hasPermission("nexora.perk.feed")) {
+            long now = System.currentTimeMillis();
+            long ready = lastPerkFeed.getOrDefault(player.getUniqueId(), 0L);
+            if (now < ready) {
+                player.sendMessage(PREFIX + "§cПодожди ещё " + ((ready - now + 999) / 1000) + " сек.");
+                return true;
+            }
+            player.getFoodData().setLevel(20, 20.0f);
+            lastPerkFeed.put(player.getUniqueId(), now + 60_000L);
+            player.sendMessage(PREFIX + "§aГолод восстановлен. §7Перезарядка: 60 сек.");
+            return true;
+        }
         Player target = resolveAdminTarget(sender, args, "nexora.command.feed", "/feed [игрок]");
         if (target == null) return true;
         target.getFoodData().setLevel(20, 20.0f);
@@ -221,6 +234,7 @@ public final class ServerCommandService implements Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID leaving = event.getPlayer().getUniqueId();
         lastMessaged.remove(leaving);
+        lastPerkFeed.remove(leaving);
         lastMessaged.entrySet().removeIf(entry -> entry.getValue().equals(leaving));
     }
 
