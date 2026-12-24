@@ -9,3 +9,44 @@ commands:
     description: Показывает баланс игрока
     usage: "/balance"
     aliases: [money]
+  spawn:
+    description: Телепортирует на спавн сервера
+    usage: "/spawn"
+    aliases: [hub]
+  setspawn:
+    description: Устанавливает точку спавна
+    usage: "/setspawn"
+    permission: nexora.command.setspawn
+  delspawn:
+    description: Удаляет точку спавна
+    usage: "/delspawn"
+    permission: nexora.command.delspawn
+  msg:
+    description: Отправляет личное сообщение игроку
+    usage: "/msg <игрок> <сообщение>"
+    aliases: [tell, w]
+  reply:
+    description: Отвечает на последнее личное сообщение
+    usage: "/r <сообщение>"
+    aliases: [r]
+  online:
+    description: Показывает игроков онлайн
+    usage: "/online"
+    aliases: [list]
+  ping:
+    description: Показывает ваш пинг
+    usage: "/ping"
+  rules:
+    description: Показывает правила сервера
+    usage: "/rules"
+  help:
+    description: Показывает список команд NEXORA
+    usage: "/help"
+    aliases: [nexora]
+permissions:
+  nexora.command.setspawn:
+    description: Позволяет устанавливать точку спавна NEXORA
+    default: op
+  nexora.command.delspawn:
+    description: Позволяет удалять точку спавна NEXORA
+    default: op
