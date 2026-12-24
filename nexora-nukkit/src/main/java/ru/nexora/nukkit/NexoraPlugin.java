@@ -46,6 +46,8 @@ public final class NexoraPlugin extends PluginBase {
             hudService = new PlayerHudService();
             getServer().getPluginManager().registerEvents(
                     new PlayerJoinListener(this, playerModule.repository(), hudService), this);
+            getServer().getPluginManager().registerEvents(
+                    new PlayerCombatListener(this, playerModule.repository(), hudService), this);
 
             getLogger().info("NEXORA Foundation 0.3 enabled on Nukkit-MOT.");
         } catch (Exception exception) {
