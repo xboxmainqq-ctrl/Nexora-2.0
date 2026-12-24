@@ -14,11 +14,13 @@ public final class PlayerJoinListener implements Listener {
     private final NexoraPlugin plugin;
     private final PlayerRepository repository;
     private final PlayerHudService hud;
+    private final RankService ranks;
 
-    public PlayerJoinListener(NexoraPlugin plugin, PlayerRepository repository, PlayerHudService hud) {
+    public PlayerJoinListener(NexoraPlugin plugin, PlayerRepository repository, PlayerHudService hud, RankService ranks) {
         this.plugin = plugin;
         this.repository = repository;
         this.hud = hud;
+        this.ranks = ranks;
     }
 
     @EventHandler
@@ -42,7 +44,8 @@ public final class PlayerJoinListener implements Listener {
                         return;
                     }
 
-                    hud.show(online, profile);
+                    hud.show(online, profile, ranks.rank(uuid));
+                    ranks.load(online);
                     online.sendMessage("§aПрофиль загружен. §7Баланс: §e" + profile.balance() + " §6монет");
                 });
             } catch (RuntimeException schedulingError) {
