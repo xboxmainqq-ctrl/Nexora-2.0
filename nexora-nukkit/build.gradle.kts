@@ -76,21 +76,22 @@ tasks.register("generateRankBadgeAtlas") {
             g.stroke = BasicStroke(1.0f)
             g.drawLine(x + 5, y + 9, x + badgeWidth - 5, y + 9)
 
-            // Keep the one-cell badge clean: no oversized side ornaments.
-            var fontSize = 8
-            var font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
-            while (fontSize > 4 && g.getFontMetrics(font).stringWidth(badge.first) > badgeWidth - 4) {
-                fontSize--
-                font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
-            }
-            g.font = font
-            val metrics = g.fontMetrics
-            val textX = x + (badgeWidth - metrics.stringWidth(badge.first)) / 2
-            val textY = y + (cell - metrics.getHeight()) / 2 + metrics.getAscent()
-            g.color = Color(0, 0, 0, 150)
-            g.drawString(badge.first, textX + 1, textY + 1)
-            g.color = Color.WHITE
-            g.drawString(badge.first, textX, textY)
+            // Draw a clean rank emblem only. The rank name is rendered as real chat text
+            // beside it, so it stays sharp at every screen scale.
+            val centerX = x + cell / 2
+            val centerY = y + cell / 2
+            val glow = Color(light.red, light.green, light.blue, 90)
+            g.color = glow
+            g.fillOval(centerX - 10, centerY - 10, 20, 20)
+            val diamondX = intArrayOf(centerX, centerX + 6, centerX, centerX - 6)
+            val diamondY = intArrayOf(centerY - 8, centerY, centerY + 8, centerY)
+            g.color = Color(255, 255, 255, 245)
+            g.fillPolygon(diamondX, diamondY, 4)
+            g.color = dark
+            g.stroke = BasicStroke(1.2f)
+            g.drawPolygon(diamondX, diamondY, 4)
+            g.color = Color(255, 255, 255, 210)
+            g.fillOval(centerX - 2, centerY - 2, 4, 4)
         }
         g.dispose()
         val output = generatedBadgeAtlas.get().asFile
@@ -130,7 +131,7 @@ tasks.register("verifyRankBadgePack") {
             check(image.width == image.height && image.width >= 256 && image.width % 16 == 0) {
                 "NEXORA glyph_E2.png must be a square 16x16 glyph atlas (256px or higher)"
             }
-            logger.lifecycle("Verified NEXORA rank badge atlas: ${image.width}x${image.height}, 4 glyphs per badge")
+            logger.lifecycle("Verified NEXORA rank emblem atlas: ${image.width}x${image.height}, one emblem per rank")
         }
     }
 }
