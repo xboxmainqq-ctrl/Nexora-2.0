@@ -86,7 +86,7 @@ public final class PlayerHudService {
         return List.of(
                 "§b✦ §6NEXORA §b✦",
                 "§fИгрок: §b" + profile.lastKnownName(),
-                "§fРанг: " + rank.prefix(),
+                "§fРанг: " + rank.color() + rank.displayName(),
                 "§fБаланс: §e" + profile.balance(),
                 "§fУбийства: §a" + profile.kills(),
                 "§fСмерти: §c" + profile.deaths(),
