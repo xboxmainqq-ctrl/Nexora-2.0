@@ -8,8 +8,6 @@ import java.util.zip.ZipFile
 import javax.imageio.ImageIO
 
 repositories {
-    // The Nukkit-MOT release is published to Maven Central. Its Cloudburst
-    // snapshot dependencies are hosted by OpenCollab; Lanink is the MOT fallback.
     mavenCentral()
     maven("https://repo.opencollab.dev/maven-releases/")
     maven("https://repo.opencollab.dev/maven-snapshots/")
@@ -23,21 +21,19 @@ dependencies {
     implementation(project(":nexora-database"))
     implementation(project(":nexora-core"))
     implementation(project(":nexora-players"))
-    // Keep the JDBC driver on the plugin runtime classpath and bundle it in the installable JAR.
     implementation("org.xerial:sqlite-jdbc:3.49.1.0")
-
-    // Provided by the server at runtime; never bundle the Nukkit-MOT API.
     compileOnly("com.nukkit-mot:nukkit-mot:1.26.70-R1")
 }
 
-// Generate the Bedrock glyph page at build time so the badge labels and artwork
-// cannot drift apart from RankDefinition's U+E200..U+E212 assignments.
+// Four adjacent 32px glyph cells form one 128px-wide badge. This lets
+// long rank names render as clean custom bitmap lettering instead of tiny text.
 val generatedBadgeAtlas = layout.buildDirectory.file("generated/rank-badges/font/glyph_E2.png")
 tasks.register("generateRankBadgeAtlas") {
     outputs.file(generatedBadgeAtlas)
     doLast {
         val size = 512
         val cell = size / 16
+        val badgeWidth = cell * 4
         val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
         val g = image.createGraphics()
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -64,28 +60,50 @@ tasks.register("generateRankBadgeAtlas") {
             Triple("OWNER", 0xE5AD38, 0x79501A)
         )
         badges.forEachIndexed { index, badge ->
-            val x = (index % 16) * cell
-            val y = (index / 16) * cell
+            val x = (index % 4) * badgeWidth
+            val y = (index / 4) * cell
             val light = Color(badge.second)
             val dark = Color(badge.third)
-            g.paint = GradientPaint(x.toFloat(), y.toFloat(), light, x.toFloat(), (y + cell).toFloat(), dark)
-            g.fillRoundRect(x + 1, y + 7, cell - 2, cell - 14, 8, 8)
-            g.color = Color(255, 255, 255, 220)
-            g.stroke = BasicStroke(1.2f)
-            g.drawRoundRect(x + 1, y + 7, cell - 3, cell - 15, 8, 8)
-            g.color = Color(255, 255, 255, 55)
-            g.drawLine(x + 5, y + 10, x + cell - 6, y + 10)
-            var fontSize = 9f
-            var font = Font(Font.SANS_SERIF, Font.BOLD, fontSize.toInt())
-            while (fontSize > 5f && g.getFontMetrics(font).stringWidth(badge.first) > cell - 5) {
-                fontSize -= 0.5f
-                font = Font(Font.SANS_SERIF, Font.BOLD, fontSize.toInt())
+
+            // Dark outer shadow, metallic frame and glossy gradient body.
+            g.color = Color(0, 0, 0, 180)
+            g.fillRoundRect(x + 2, y + 5, badgeWidth - 3, cell - 8, 13, 13)
+            g.paint = GradientPaint(x.toFloat(), (y + 3).toFloat(), light, x.toFloat(), (y + cell - 4).toFloat(), dark)
+            g.fillRoundRect(x + 2, y + 3, badgeWidth - 5, cell - 8, 13, 13)
+            g.color = Color(255, 255, 255, 235)
+            g.stroke = BasicStroke(1.7f)
+            g.drawRoundRect(x + 2, y + 3, badgeWidth - 5, cell - 8, 13, 13)
+            g.color = Color(255, 255, 255, 75)
+            g.stroke = BasicStroke(1.0f)
+            g.drawLine(x + 10, y + 8, x + badgeWidth - 12, y + 8)
+
+            // Symmetric jewel-like end caps, kept inside the 4-cell strip.
+            val midY = y + cell / 2
+            val diamond = intArrayOf(x + 7, midY, x + 12, midY - 5, x + 17, midY, x + 12, midY + 5)
+            val xs = intArrayOf(diamond[0], diamond[2], diamond[4], diamond[6])
+            val ys = intArrayOf(diamond[1], diamond[3], diamond[5], diamond[7])
+            g.color = Color(255, 230, 150, 235)
+            g.fillPolygon(xs, ys, 4)
+            val right = intArrayOf(x + badgeWidth - 7, midY, x + badgeWidth - 12, midY - 5,
+                    x + badgeWidth - 17, midY, x + badgeWidth - 12, midY + 5)
+            g.fillPolygon(
+                intArrayOf(right[0], right[2], right[4], right[6]),
+                intArrayOf(right[1], right[3], right[5], right[7]), 4
+            )
+
+            var fontSize = 17
+            var font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
+            while (fontSize > 10 && g.getFontMetrics(font).stringWidth(badge.first) > badgeWidth - 34) {
+                fontSize--
+                font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
             }
             g.font = font
-            g.color = Color.WHITE
             val metrics = g.fontMetrics
-            val textX = x + (cell - metrics.stringWidth(badge.first)) / 2
-            val textY = y + (cell - metrics.height) / 2 + metrics.ascent
+            val textX = x + (badgeWidth - metrics.stringWidth(badge.first)) / 2
+            val textY = y + (cell - metrics.getHeight()) / 2 + metrics.getAscent()
+            g.color = Color(0, 0, 0, 150)
+            g.drawString(badge.first, textX + 1, textY + 1)
+            g.color = Color.WHITE
             g.drawString(badge.first, textX, textY)
         }
         g.dispose()
@@ -105,19 +123,12 @@ tasks.jar {
     archiveBaseName.set("NEXORA")
     archiveVersion.set(project.version.toString())
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-
-    // Produce one installable plugin jar containing NEXORA modules and
-    // runtime libraries (including SQLite), but not the server API.
     from(configurations.runtimeClasspath.get().map { dependency ->
         if (dependency.isDirectory) dependency else zipTree(dependency)
     })
-
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
 }
 
-// Nukkit-MOT discovers plugin resource packs by scanning assets/resource_pack/
-// inside plugin JARs. Fail the build if the badge pack is accidentally omitted
-// or its Bedrock glyph atlas is no longer a valid square PNG.
 tasks.register("verifyRankBadgePack") {
     dependsOn(tasks.jar)
     doLast {
@@ -133,7 +144,7 @@ tasks.register("verifyRankBadgePack") {
             check(image.width == image.height && image.width >= 256 && image.width % 16 == 0) {
                 "NEXORA glyph_E2.png must be a square 16x16 glyph atlas (256px or higher)"
             }
-            logger.lifecycle("Verified NEXORA Bedrock rank resource pack: ${image.width}x${image.height} glyph atlas")
+            logger.lifecycle("Verified NEXORA rank badge atlas: ${image.width}x${image.height}, 4 glyphs per badge")
         }
     }
 }
