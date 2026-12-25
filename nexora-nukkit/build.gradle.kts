@@ -71,28 +71,15 @@ tasks.register("generateRankBadgeAtlas") {
             g.fillRoundRect(x + 1, y + 7, badgeWidth - 2, cell - 18, 5, 5)
             g.color = Color(255, 255, 255, 235)
             g.stroke = BasicStroke(1.7f)
-            g.drawRoundRect(x + 2, y + 5, badgeWidth - 5, cell - 13, 9, 9)
+            g.drawRoundRect(x + 1, y + 7, badgeWidth - 2, cell - 18, 5, 5)
             g.color = Color(255, 255, 255, 75)
             g.stroke = BasicStroke(1.0f)
             g.drawLine(x + 5, y + 9, x + badgeWidth - 5, y + 9)
 
-            // Symmetric jewel-like end caps, kept inside the 4-cell strip.
-            val midY = y + cell / 2
-            val diamond = intArrayOf(x + 3, midY, x + 5, midY - 2, x + 7, midY, x + 5, midY + 2)
-            val xs = intArrayOf(diamond[0], diamond[2], diamond[4], diamond[6])
-            val ys = intArrayOf(diamond[1], diamond[3], diamond[5], diamond[7])
-            g.color = Color(255, 230, 150, 235)
-            g.fillPolygon(xs, ys, 4)
-            val right = intArrayOf(x + badgeWidth - 3, midY, x + badgeWidth - 5, midY - 2,
-                    x + badgeWidth - 7, midY, x + badgeWidth - 5, midY + 2)
-            g.fillPolygon(
-                intArrayOf(right[0], right[2], right[4], right[6]),
-                intArrayOf(right[1], right[3], right[5], right[7]), 4
-            )
-
+            // Keep the one-cell badge clean: no oversized side ornaments.
             var fontSize = 8
             var font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
-            while (fontSize > 4 && g.getFontMetrics(font).stringWidth(badge.first) > badgeWidth - 8) {
+            while (fontSize > 4 && g.getFontMetrics(font).stringWidth(badge.first) > badgeWidth - 4) {
                 fontSize--
                 font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
             }
