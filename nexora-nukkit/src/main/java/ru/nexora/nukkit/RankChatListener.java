@@ -1,11 +1,16 @@
 package ru.nexora.nukkit;
 
+import cn.nukkit.Player;
 import cn.nukkit.event.EventHandler;
+import cn.nukkit.event.EventPriority;
 import cn.nukkit.event.Listener;
 import cn.nukkit.event.player.PlayerChatEvent;
 import ru.nexora.players.model.RankDefinition;
 
-/** Applies rank badges only when the server actually loaded the matching Bedrock pack. */
+/**
+ * Formats chat directly instead of relying on the server's format-string
+ * substitution. Some Nukkit-MOT builds have forwarded %1$s/%2$s literally.
+ */
 public final class RankChatListener implements Listener {
     private final RankService ranks;
     private final boolean badgePackAvailable;
@@ -15,12 +20,24 @@ public final class RankChatListener implements Listener {
         this.badgePackAvailable = badgePackAvailable;
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onChat(PlayerChatEvent event) {
-        RankDefinition rank = ranks.rank(event.getPlayer().getUniqueId());
-        // Never leak private-use Unicode characters to clients without the matching pack.
-        String prefix = badgePackAvailable ? rank.prefix() : rank.chatFallback();
-        // PlayerChatEvent uses String.format: %1$s is the display name, %2$s is the message.
-        event.setFormat(prefix + " §r§f%1$s§7: §f%2$s");
+        Player sender = event.getPlayer();
+        RankDefinition rank = ranks.rank(sender.getUniqueId());
+
+        // Until the client-side pack is confirmed, the plain-text fallback
+        // prevents private-use code points from appearing as missing glyphs.
+        String badge = badgePackAvailable ? rank.prefix() : rank.chatFallback();
+        String formatted = badge + " §r§f" + sender.getName()
+                + " §8» §f" + event.getMessage();
+
+        // Cancel the vanilla formatter and send the already-rendered message.
+        // This avoids literal %1$s/%2$s and guarantees a single chat line.
+        event.setCancelled(true);
+        for (Player recipient : event.getRecipients()) {
+            if (recipient != null && recipient.isOnline()) {
+                recipient.sendMessage(formatted);
+            }
+        }
     }
 }
