@@ -1,6 +1,6 @@
 # NEXORA Rank Badges
 
-NEXORA chat rank prefixes use Bedrock private-use glyphs from U+E200 through U+E225. Each rank badge is built from two adjacent glyph cells, producing a 64×32 pixel horizontal strip. The resource pack is bundled under `nexora-nukkit/src/main/resources/assets/resource_pack`.
+NEXORA chat rank prefixes use Bedrock private-use glyphs from U+E200 through U+E225. Each rank badge is built from one glyph cell, producing a 32×32 pixel tile. The resource pack is bundled under `nexora-nukkit/src/main/resources/assets/resource_pack`.
 
 ## Included badges
 
@@ -14,7 +14,7 @@ The font-page technique is community-documented rather than an officially suppor
 
 Nukkit-MOT discovers plugin resource packs by scanning `assets/resource_pack/` inside plugin JARs. NEXORA logs whether the badge pack UUID is present in the server resource stack. Players must still accept/download the pack for glyphs to render on their clients.
 
-The pack version is bumped to 1.0.4 so clients refresh the cached artwork. Restart the server after replacing the JAR. If badges render as missing glyphs, reconnect after a full restart and check the client's resource-pack status and pack priority.
+The pack version is bumped to 1.0.5 so clients refresh the cached artwork. Restart the server after replacing the JAR. If badges render as missing glyphs, reconnect after a full restart and check the client's resource-pack status and pack priority.
 
 ## Validation
 
