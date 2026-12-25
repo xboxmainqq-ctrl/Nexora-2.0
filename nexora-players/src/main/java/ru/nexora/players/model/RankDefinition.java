@@ -22,6 +22,12 @@ public record RankDefinition(String key, String displayName, String prefix, Stri
         return new RankDefinition(key, key, badge(glyph), color, true, 0, List.of(perms));
     }
 
+    /** Plain-text alternative used when the Bedrock glyph resource pack is unavailable. */
+    public String chatFallback() {
+        if (key.equals("default")) return prefix;
+        return color + "[" + displayName + "]";
+    }
+
     private static final Map<String, RankDefinition> RANKS = Map.ofEntries(
         Map.entry("default", new RankDefinition("default","Игрок","§7[Игрок]","§7",false,1,List.of())),
         Map.entry("vip", donor("VIP","§a",2,0xE200,"nexora.perk.hat")),
@@ -46,11 +52,11 @@ public record RankDefinition(String key, String displayName, String prefix, Stri
     );
 
     public static RankDefinition get(String key) {
-        return key == null ? RANKS.get("default") : RANKS.getOrDefault(key.toLowerCase(), RANKS.get("default"));
+        return key == null ? RANKS.get("default") : RANKS.getOrDefault(key.toLowerCase(java.util.Locale.ROOT), RANKS.get("default"));
     }
 
     public static boolean exists(String key) {
-        return key != null && RANKS.containsKey(key.toLowerCase());
+        return key != null && RANKS.containsKey(key.toLowerCase(java.util.Locale.ROOT));
     }
 
     public static Map<String, RankDefinition> all() {
