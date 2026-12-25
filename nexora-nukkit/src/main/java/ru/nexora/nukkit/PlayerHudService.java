@@ -41,7 +41,7 @@ public final class PlayerHudService {
                 "dummy",
                 SortOrder.DESCENDING
         );
-        sidebar.setLines(sidebarLines(profile, rank));
+        sidebar.setLines(sidebarLines(player, profile, rank));
         sidebar.addViewer(player, DisplaySlot.SIDEBAR);
         sidebars.put(player.getUniqueId(), sidebar);
 
@@ -60,7 +60,7 @@ public final class PlayerHudService {
         if (sidebar == null) {
             show(player, profile, rank);
         } else {
-            sidebar.setLines(sidebarLines(profile, rank));
+            sidebar.setLines(sidebarLines(player, profile, rank));
             PlayerScorer scorer = tabScorers.get(player.getUniqueId());
             if (scorer != null && tabScoreboard.getLine(scorer) != null) {
                 tabScoreboard.getLine(scorer).setScore(toScore(profile.balance()));
@@ -82,20 +82,18 @@ public final class PlayerHudService {
         }
     }
 
-    /**
-     * Seven short rows keep the sidebar compact on mobile while retaining
-     * the important profile, rank, economy and combat statistics.
-     */
-    private List<String> sidebarLines(PlayerProfile profile, RankDefinition rank) {
+    /** Compact profile panel with separate readable statistics rows. */
+    private List<String> sidebarLines(Player player, PlayerProfile profile, RankDefinition rank) {
         return List.of(
                 "§d✦ ПРОФИЛЬ",
                 "§fНик: §7" + profile.lastKnownName(),
-                "§fРанг: " + rank.color() + rank.displayName(),
+                "§fРанг: " + rank.prefix(),
                 "§fБаланс: §6" + profile.balance() + " монет",
                 "§8──────────────",
                 "§d✦ СТАТИСТИКА",
                 "§fУбийств: §a" + profile.kills(),
                 "§fСмертей: §c" + profile.deaths(),
+                "§fОнлайн: §a" + player.getServer().getOnlinePlayers().size(),
                 "§d nexora.space"
         );
     }
