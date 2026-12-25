@@ -1,0 +1,16 @@
+name: NEXORA_Events
+main: ru.nexora.gameplay.events.EventsPlugin
+version: "0.1.0"
+api: ["1.0.0"]
+depend: [NEXORA]
+commands:
+  event:
+    description: Игровые события
+    usage: /event
+  eventadmin:
+    description: Запуск и остановка события
+    usage: /eventadmin <farm|pvp|stop>
+    permission: nexora.events.admin
+permissions:
+  nexora.events.admin:
+    default: op

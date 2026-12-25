@@ -1,0 +1,5 @@
+auto-start: true
+interval-minutes: 30
+duration-seconds: 300
+min-players: 2
+winner-coins: 150

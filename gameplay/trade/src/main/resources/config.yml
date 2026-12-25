@@ -1,0 +1,13 @@
+# Цена за 1 предмет; цена выкупа всегда ниже продажи.
+items:
+  cobble: {id: 4, name: "Булыжник", buy: 3, sell: 1}
+  logs: {id: 17, name: "Дубовые брёвна", buy: 8, sell: 3}
+  wheat: {id: 296, name: "Пшеница", buy: 6, sell: 2}
+  carrot: {id: 391, name: "Морковь", buy: 6, sell: 2}
+  potato: {id: 392, name: "Картофель", buy: 6, sell: 2}
+  beetroot: {id: 457, name: "Свёкла", buy: 8, sell: 3}
+  iron: {id: 265, name: "Железо", buy: 28, sell: 12}
+  gold: {id: 266, name: "Золото", buy: 38, sell: 16}
+  diamond: {id: 264, name: "Алмаз", buy: 140, sell: 60}
+  bread: {id: 297, name: "Хлеб", buy: 14, sell: 4}
+  pearls: {id: 368, name: "Жемчуг Края", buy: 60, sell: 20}

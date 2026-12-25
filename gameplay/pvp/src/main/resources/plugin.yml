@@ -1,0 +1,17 @@
+name: NEXORA_PvP
+main: ru.nexora.gameplay.pvp.PvpPlugin
+version: "0.1.0"
+api: ["1.0.0"]
+depend: [NEXORA]
+author: NEXORA
+commands:
+  combat:
+    description: Время боевого режима
+    usage: /combat
+  pvprules:
+    description: Правила PvP
+    usage: /pvprules
+permissions:
+  nexora.pvp.bypass:
+    description: Обход защиты спавна и боевых ограничений
+    default: op

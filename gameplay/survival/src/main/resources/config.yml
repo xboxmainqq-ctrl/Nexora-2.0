@@ -1,0 +1,6 @@
+home-cooldown-seconds: 60
+starter-food: 16
+starter-wood: 16
+rtp-radius: 500
+rtp-min-distance: 80
+rtp-cooldown-seconds: 120

@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: ["main", "foundation/**"]
+    branches: ["main", "foundation/**", "gameplay/**"]
   pull_request:
 
 jobs:
@@ -35,6 +35,13 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NEXORA-plugin-java21-${{ github.sha }}
-          path: nexora-nukkit/build/libs/NEXORA-0.1.0-SNAPSHOT.jar
+          path: |
+            nexora-nukkit/build/libs/NEXORA-0.1.0-SNAPSHOT.jar
+            gameplay/pvp/build/libs/NEXORA_PvP-0.1.0-SNAPSHOT.jar
+            gameplay/farm/build/libs/NEXORA_Farm-0.1.0-SNAPSHOT.jar
+            gameplay/survival/build/libs/NEXORA_Grief-0.1.0-SNAPSHOT.jar
+            gameplay/trade/build/libs/NEXORA_Trade-0.1.0-SNAPSHOT.jar
+            gameplay/events/build/libs/NEXORA_Events-0.1.0-SNAPSHOT.jar
+            gameplay/admin/build/libs/NEXORA_Admin-0.1.0-SNAPSHOT.jar
           if-no-files-found: error
           retention-days: 14

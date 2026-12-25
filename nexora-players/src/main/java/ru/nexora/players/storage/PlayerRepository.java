@@ -167,6 +167,96 @@ public final class PlayerRepository {
         return result;
     }
 
+    /** Idempotent adjustment for a single gameplay transaction; both balance and ledger are atomic. */
+    public CompletableFuture<Void> adjustGameplay(UUID uuid,long delta,String token) {
+        Objects.requireNonNull(uuid);
+        if(delta==0||delta>1000000000L||delta< -1000000000L||token==null||!token.matches("[A-Z_]{1,24}:[0-9a-f-]{36}"))
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid adjustment"));
+        return database.execute(connection -> {
+            connection.setAutoCommit(false);
+            try {
+                boolean exists=false;
+                try(PreparedStatement find=connection.prepareStatement("SELECT amount FROM nx_economy_transactions WHERE player_uuid=? AND description=?")){
+                    find.setString(1,uuid.toString());find.setString(2,token);
+                    try(ResultSet row=find.executeQuery()){if(row.next()){if(row.getLong(1)!=delta)throw new IllegalStateException("Transaction mismatch");exists=true;}}
+                }
+                if(!exists){
+                    try(PreparedStatement update=connection.prepareStatement("UPDATE nx_players SET balance=balance+? WHERE uuid=? AND balance>=? AND balance<=?")){
+                        update.setLong(1,delta);update.setString(2,uuid.toString());update.setLong(3,Math.max(0,-delta));update.setLong(4,Long.MAX_VALUE-Math.max(0,delta));
+                        if(update.executeUpdate()!=1)throw new IllegalStateException("Insufficient funds or profile unavailable");
+                    }
+                    try(PreparedStatement log=connection.prepareStatement("INSERT INTO nx_economy_transactions(player_uuid,amount,transaction_type,description) VALUES (?,?,?,?)")){
+                        log.setString(1,uuid.toString());log.setLong(2,delta);log.setString(3,delta>0?"DEPOSIT":"WITHDRAW");log.setString(4,token);log.executeUpdate();
+                    }
+                }
+                connection.commit();
+            }catch(Exception e){connection.rollback();throw e;}
+            finally{connection.setAutoCommit(true);}
+        });
+    }
+
+    /** Transfers between existing profiles in one transaction, including both ledger rows. */
+    public CompletableFuture<Void> transfer(UUID from, UUID to, long amount) {
+        Objects.requireNonNull(from); Objects.requireNonNull(to);
+        if (from.equals(to) || amount <= 0 || amount > 1000000000L)
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid transfer"));
+        return database.execute(connection -> {
+            connection.setAutoCommit(false);
+            try {
+                try (PreparedStatement debit=connection.prepareStatement("UPDATE nx_players SET balance=balance-? WHERE uuid=? AND balance>=?")) {
+                    debit.setLong(1,amount); debit.setString(2,from.toString()); debit.setLong(3,amount);
+                    if(debit.executeUpdate()!=1)throw new IllegalStateException("Insufficient funds");
+                }
+                try (PreparedStatement credit=connection.prepareStatement("UPDATE nx_players SET balance=balance+? WHERE uuid=? AND balance<=?")) {
+                    credit.setLong(1,amount);credit.setString(2,to.toString());credit.setLong(3,Long.MAX_VALUE-amount);
+                    if(credit.executeUpdate()!=1)throw new IllegalStateException("Target unavailable");
+                }
+                try (PreparedStatement log=connection.prepareStatement("INSERT INTO nx_economy_transactions(player_uuid,amount,transaction_type,description) VALUES (?,?,?,?)")) {
+                    log.setString(1,from.toString());log.setLong(2,-amount);log.setString(3,"WITHDRAW");log.setString(4,"PAY_TO:"+to);log.executeUpdate();
+                    log.setString(1,to.toString());log.setLong(2,amount);log.setString(3,"DEPOSIT");log.setString(4,"PAY_FROM:"+from);log.executeUpdate();
+                }
+                connection.commit();
+            } catch(Exception e){connection.rollback();throw e;}
+            finally {connection.setAutoCommit(true);}
+        });
+    }
+
+    /** Atomic harvest credit with a durable daily limit; the shared ledger is the source of truth. */
+    public CompletableFuture<Long> rewardHarvest(UUID uuid, long amount, long dailyCap) {
+        Objects.requireNonNull(uuid, "uuid");
+        if (amount <= 0 || amount > 10000 || dailyCap <= 0 || dailyCap > 1000000)
+            throw new IllegalArgumentException("Invalid harvest reward");
+        CompletableFuture<Long> result = new CompletableFuture<>();
+        database.execute(connection -> {
+            connection.setAutoCommit(false);
+            long award;
+            try {
+                long earned;
+                try (PreparedStatement query = connection.prepareStatement(
+                        "SELECT COALESCE(SUM(amount),0) FROM nx_economy_transactions WHERE player_uuid=? AND description='FARM_HARVEST' AND created_at>=date('now')")) {
+                    query.setString(1,uuid.toString());
+                    try (ResultSet row = query.executeQuery()) { earned = row.next() ? row.getLong(1) : 0; }
+                }
+                award = Math.min(amount, Math.max(0, dailyCap - earned));
+                if (award > 0) {
+                    try (PreparedStatement update = connection.prepareStatement(
+                            "UPDATE nx_players SET balance=balance+? WHERE uuid=? AND balance<=?")) {
+                        update.setLong(1,award); update.setString(2,uuid.toString()); update.setLong(3,Long.MAX_VALUE-award);
+                        if(update.executeUpdate()!=1) throw new IllegalStateException("Profile not found or balance full");
+                    }
+                    try (PreparedStatement insert = connection.prepareStatement(
+                            "INSERT INTO nx_economy_transactions(player_uuid,amount,transaction_type,description) VALUES (?,?,'DEPOSIT','FARM_HARVEST')")) {
+                        insert.setString(1,uuid.toString()); insert.setLong(2,award); insert.executeUpdate();
+                    }
+                }
+                connection.commit();
+            } catch (Exception e) { connection.rollback(); throw e; }
+            finally { connection.setAutoCommit(true); }
+            result.complete(award);
+        }).exceptionally(e -> { result.completeExceptionally(unwrap(e)); return null; });
+        return result;
+    }
+
     private Optional<PlayerProfile> readProfile(java.sql.Connection connection, UUID uuid) throws SQLException {
         try (PreparedStatement query = connection.prepareStatement("""
                 SELECT uuid, last_known_name, balance, kills, deaths, first_seen, last_seen

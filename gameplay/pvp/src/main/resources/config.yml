@@ -1,0 +1,7 @@
+combat-seconds: 30
+pearl-cooldown-seconds: 15
+spawn-radius: 48
+# Пустое значение: используется главный мир сервера.
+spawn-world: ""
+# Центр — стандартная точка спавна выбранного мира.
+blocked-commands: [spawn, hub, home, sethome, rtp, warp, tpa, tpaccept, tp, teleport, back, fly, heal, feed]

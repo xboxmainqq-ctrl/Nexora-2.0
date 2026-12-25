@@ -146,6 +146,47 @@ public final class NexoraPlugin extends PluginBase {
         return true;
     }
 
+    public java.util.concurrent.CompletableFuture<Void> adjustGameplayBalance(UUID id,long amount,String token) {
+        if(!acceptingAsyncCallbacks||playerModule==null)
+            return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("Foundation disabled"));
+        return playerModule.repository().adjustGameplay(id,amount,token).thenRun(()->{
+            if(acceptingAsyncCallbacks)try{getServer().getScheduler().scheduleTask(this,()->{
+                if(acceptingAsyncCallbacks)getServer().getPlayer(id).ifPresent(this::refreshPlayerHud);
+            });}catch(RuntimeException ignored){}
+        });
+    }
+    public java.util.concurrent.CompletableFuture<Void> transferGameplayBalance(UUID from, UUID to, long amount) {
+        if (!acceptingAsyncCallbacks || playerModule == null)
+            return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("Foundation disabled"));
+        return playerModule.repository().transfer(from,to,amount).thenRun(() -> {
+            if (acceptingAsyncCallbacks) try {
+                getServer().getScheduler().scheduleTask(this, () -> {
+                    if(acceptingAsyncCallbacks) {
+                        getServer().getPlayer(from).ifPresent(this::refreshPlayerHud);
+                        getServer().getPlayer(to).ifPresent(this::refreshPlayerHud);
+                    }
+                });
+            } catch(RuntimeException ignored) {}
+        });
+    }
+
+    /** Integration point for separately packaged gameplay modules. Rewards share
+     * the existing SQLite balance, ledger and atomic UTC daily cap. */
+    public java.util.concurrent.CompletableFuture<Long> rewardHarvest(UUID playerId, long amount, long dailyCap) {
+        if (!acceptingAsyncCallbacks || playerModule == null)
+            return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("Foundation disabled"));
+        return playerModule.repository().rewardHarvest(playerId, amount, dailyCap).thenApply(awarded -> {
+            if (awarded > 0 && acceptingAsyncCallbacks) {
+                try {
+                    getServer().getScheduler().scheduleTask(this, () -> {
+                        if (acceptingAsyncCallbacks) getServer().getPlayer(playerId).ifPresent(this::refreshPlayerHud);
+                    });
+                } catch (RuntimeException ignored) { /* balance already durably committed */ }
+            }
+            return awarded;
+        });
+    }
+
     void refreshPlayerHud(Player player) {
         if (playerModule == null || hudService == null || rankService == null) return;
         UUID uuid = player.getUniqueId();

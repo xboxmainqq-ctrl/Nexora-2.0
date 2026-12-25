@@ -80,4 +80,37 @@ class PlayerRepositoryTest {
                     () -> repository.loadOrCreate(UUID.randomUUID(), " "));
         }
     }
+
+    @Test
+    void harvestCapsAndTransfersAreDurableAtomicAndShareBalance() throws Exception {
+        Path path=temporaryDirectory.resolve("gameplay.db");
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID();
+        try(SqliteDatabaseService database=new SqliteDatabaseService(path)){
+            new MigrationRunner(database).migrate(List.of(new PlayerSchemaMigration())).get();
+            PlayerRepository repo=new PlayerRepository(database);
+            repo.loadOrCreate(a,"Farmer").get();repo.loadOrCreate(b,"Trader").get();
+            var first=repo.rewardHarvest(a,8,10);
+            var second=repo.rewardHarvest(a,8,10);
+            assertEquals(10L,first.get()+second.get());
+            assertEquals(0L,repo.rewardHarvest(a,1,10).get());
+            repo.transfer(a,b,7).get();
+            assertEquals(3L,repo.find(a).get().orElseThrow().balance());
+            assertEquals(7L,repo.find(b).get().orElseThrow().balance());
+            assertThrows(ExecutionException.class,()->repo.transfer(a,b,4).get());
+            assertThrows(ExecutionException.class,()->repo.transfer(b,UUID.randomUUID(),1).get());
+            assertEquals(3L,repo.find(a).get().orElseThrow().balance());
+            assertEquals(7L,repo.find(b).get().orElseThrow().balance());
+            String order="SHOP_BUY:"+UUID.randomUUID();
+            repo.adjustGameplay(b,-2,order).get();
+            repo.adjustGameplay(b,-2,order).get();
+            assertEquals(5L,repo.find(b).get().orElseThrow().balance());
+            assertThrows(ExecutionException.class,()->repo.adjustGameplay(b,-3,order).get());
+            repo.adjustGameplay(b,2,"SHOP_REFUND:"+UUID.randomUUID()).get();
+        }
+        try(SqliteDatabaseService database=new SqliteDatabaseService(path)){
+            PlayerRepository repo=new PlayerRepository(database);
+            assertEquals(0L,repo.rewardHarvest(a,4,10).get());
+            assertEquals(7L,repo.find(b).get().orElseThrow().balance());
+        }
+    }
 }

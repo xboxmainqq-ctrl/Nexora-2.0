@@ -1,0 +1,34 @@
+name: NEXORA_Grief
+main: ru.nexora.gameplay.survival.GriefPlugin
+version: "0.1.0"
+api: ["1.0.0"]
+depend: [NEXORA, NEXORA_PvP]
+author: NEXORA
+commands:
+  sethome:
+    description: Сохранить домашнюю точку
+    usage: /sethome
+  home:
+    description: Вернуться домой
+    usage: /home
+  delhome:
+    description: Удалить домашнюю точку
+    usage: /delhome
+  kit:
+    description: Стартовый и ежедневный наборы
+    usage: /kit [start|daily]
+  grief:
+    description: Игровые команды режима
+    usage: /grief
+  rtp:
+    description: Телепорт в мир выживания
+    usage: /rtp
+  pay:
+    description: Перевод монет
+    usage: /pay <игрок> <сумма>
+  clan:
+    description: Кланы
+    usage: /clan <create|invite|accept|leave|info|kick> [аргумент]
+  cc:
+    description: Чат клана
+    usage: /cc <сообщение>
