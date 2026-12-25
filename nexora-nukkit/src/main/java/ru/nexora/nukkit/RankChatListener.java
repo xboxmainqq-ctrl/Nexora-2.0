@@ -22,9 +22,12 @@ public final class RankChatListener implements Listener {
     public void onChat(PlayerChatEvent event) {
         Player sender = event.getPlayer();
         RankDefinition rank = ranks.rank(sender.getUniqueId());
-        String badge = badgePackAvailable ? rank.prefix() : rank.chatFallback();
-        String formatted = badge + " §r§f" + sender.getName()
-                + " §8» §f" + event.getMessage();
+        String badge = badgePackAvailable ? rank.prefix() : "";
+        String rankLabel = rank.key().equals("default")
+                ? "§7ИГРОК"
+                : rank.color() + "§l" + rank.displayName();
+        String formatted = badge + " " + rankLabel + " §8│ §f§l" + sender.getName()
+                + "§r §8» §f" + event.getMessage();
 
         event.setCancelled(true);
         for (CommandSender recipient : event.getRecipients()) {
