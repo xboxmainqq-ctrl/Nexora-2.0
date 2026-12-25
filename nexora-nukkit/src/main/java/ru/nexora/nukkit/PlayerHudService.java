@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Main-thread-only presentation layer for the player's sidebar and TAB score.
+ * Main-thread-only presentation layer for the player's compact sidebar and TAB score.
  * Database work is deliberately kept outside this class.
  */
 public final class PlayerHudService {
@@ -23,7 +23,7 @@ public final class PlayerHudService {
     private final Map<UUID, PlayerScorer> tabScorers = new HashMap<>();
     private final IScoreboard tabScoreboard = new Scoreboard(
             "nexora_tab",
-            "§6NEXORA",
+            "§5✦ §dNEXORA §5✦",
             "dummy",
             SortOrder.DESCENDING
     );
@@ -37,7 +37,7 @@ public final class PlayerHudService {
 
         IScoreboard sidebar = new Scoreboard(
                 "nexora_profile",
-                "§6§lNEXORA",
+                "§5✦ §dNEXORA §5✦",
                 "dummy",
                 SortOrder.DESCENDING
         );
@@ -82,16 +82,19 @@ public final class PlayerHudService {
         }
     }
 
+    /**
+     * Seven short rows keep the sidebar compact on mobile while retaining
+     * the important profile, rank, economy and combat statistics.
+     */
     private List<String> sidebarLines(PlayerProfile profile, RankDefinition rank) {
         return List.of(
-                "§b✦ §6NEXORA §b✦",
-                "§fИгрок: §b" + profile.lastKnownName(),
+                "§dПРОФИЛЬ §8• §f" + profile.lastKnownName(),
                 "§fРанг: " + rank.color() + rank.displayName(),
-                "§fБаланс: §e" + profile.balance(),
-                "§fУбийства: §a" + profile.kills(),
-                "§fСмерти: §c" + profile.deaths(),
-                "§b────────────",
-                "§eNEXORA §f• §bGRIFF"
+                "§fБаланс: §6" + profile.balance(),
+                "§8────────────",
+                "§dСТАТИСТИКА",
+                "§fУбийства: §a" + profile.kills() + " §8| §fСмерти: §c" + profile.deaths(),
+                "§dmc.nexora.fun"
         );
     }
 
