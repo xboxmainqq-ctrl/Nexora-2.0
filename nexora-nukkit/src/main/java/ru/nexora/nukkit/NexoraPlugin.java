@@ -24,6 +24,8 @@ import java.util.logging.Logger;
  * gameplay systems remain in independent NEXORA modules.
  */
 public final class NexoraPlugin extends PluginBase {
+    private static final UUID RANK_BADGE_PACK_ID = UUID.fromString("d39b8d5b-65c2-4c8f-9f31-1f30e0a2b100");
+
     private ModuleManager moduleManager;
     private SqliteDatabaseService database;
     private PlayerModule playerModule;
@@ -51,7 +53,15 @@ public final class NexoraPlugin extends PluginBase {
             hudService = new PlayerHudService();
             rankService = new RankService(this, playerModule.rankRepository());
             rankCommandService = new RankCommandService(this, rankService);
-            getServer().getPluginManager().registerEvents(new RankChatListener(rankService), this);
+
+            boolean badgePackAvailable = isRankBadgePackLoaded();
+            if (badgePackAvailable) {
+                getLogger().info("NEXORA rank badge resource pack is present in the server resource stack.");
+            } else {
+                getLogger().warning("NEXORA rank badge resource pack was NOT found in the server resource stack. Chat will use readable text prefixes instead of missing-glyph symbols. Check the installed JAR contains assets/resource_pack/manifest.json and font/glyph_E2.png.");
+            }
+            getServer().getPluginManager().registerEvents(new RankChatListener(rankService, badgePackAvailable), this);
+
             commandService = new ServerCommandService(this, dataDirectory);
             getServer().getPluginManager().registerEvents(commandService, this);
             // Bind the declared plugin.yml commands explicitly. This avoids relying on
@@ -81,6 +91,13 @@ public final class NexoraPlugin extends PluginBase {
             }
             getServer().getPluginManager().disablePlugin(this);
         }
+    }
+
+    private boolean isRankBadgePackLoaded() {
+        for (var pack : getServer().getResourcePackManager().getResourceStack()) {
+            if (RANK_BADGE_PACK_ID.equals(pack.getPackId())) return true;
+        }
+        return false;
     }
 
     @Override
