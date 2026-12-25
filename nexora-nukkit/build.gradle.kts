@@ -25,15 +25,14 @@ dependencies {
     compileOnly("com.nukkit-mot:nukkit-mot:1.26.70-R1")
 }
 
-// Four adjacent 32px glyph cells form one 128px-wide badge. This lets
-// long rank names render as clean custom bitmap lettering instead of tiny text.
+// Two adjacent 32px glyph cells form one compact 64px-wide badge.
 val generatedBadgeAtlas = layout.buildDirectory.file("generated/rank-badges/font/glyph_E2.png")
 tasks.register("generateRankBadgeAtlas") {
     outputs.file(generatedBadgeAtlas)
     doLast {
         val size = 512
         val cell = size / 16
-        val badgeWidth = cell * 4
+        val badgeWidth = cell * 2
         val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
         val g = image.createGraphics()
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -60,40 +59,40 @@ tasks.register("generateRankBadgeAtlas") {
             Triple("OWNER", 0xE5AD38, 0x79501A)
         )
         badges.forEachIndexed { index, badge ->
-            val x = (index % 4) * badgeWidth
-            val y = (index / 4) * cell
+            val x = (index % 8) * badgeWidth
+            val y = (index / 8) * cell
             val light = Color(badge.second)
             val dark = Color(badge.third)
 
             // Dark outer shadow, metallic frame and glossy gradient body.
             g.color = Color(0, 0, 0, 180)
-            g.fillRoundRect(x + 2, y + 5, badgeWidth - 3, cell - 8, 13, 13)
+            g.fillRoundRect(x + 2, y + 7, badgeWidth - 5, cell - 13, 9, 9)
             g.paint = GradientPaint(x.toFloat(), (y + 3).toFloat(), light, x.toFloat(), (y + cell - 4).toFloat(), dark)
-            g.fillRoundRect(x + 2, y + 3, badgeWidth - 5, cell - 8, 13, 13)
+            g.fillRoundRect(x + 2, y + 5, badgeWidth - 5, cell - 13, 9, 9)
             g.color = Color(255, 255, 255, 235)
             g.stroke = BasicStroke(1.7f)
-            g.drawRoundRect(x + 2, y + 3, badgeWidth - 5, cell - 8, 13, 13)
+            g.drawRoundRect(x + 2, y + 5, badgeWidth - 5, cell - 13, 9, 9)
             g.color = Color(255, 255, 255, 75)
             g.stroke = BasicStroke(1.0f)
-            g.drawLine(x + 10, y + 8, x + badgeWidth - 12, y + 8)
+            g.drawLine(x + 9, y + 9, x + badgeWidth - 9, y + 9)
 
             // Symmetric jewel-like end caps, kept inside the 4-cell strip.
             val midY = y + cell / 2
-            val diamond = intArrayOf(x + 7, midY, x + 12, midY - 5, x + 17, midY, x + 12, midY + 5)
+            val diamond = intArrayOf(x + 5, midY, x + 8, midY - 3, x + 11, midY, x + 8, midY + 3)
             val xs = intArrayOf(diamond[0], diamond[2], diamond[4], diamond[6])
             val ys = intArrayOf(diamond[1], diamond[3], diamond[5], diamond[7])
             g.color = Color(255, 230, 150, 235)
             g.fillPolygon(xs, ys, 4)
-            val right = intArrayOf(x + badgeWidth - 7, midY, x + badgeWidth - 12, midY - 5,
-                    x + badgeWidth - 17, midY, x + badgeWidth - 12, midY + 5)
+            val right = intArrayOf(x + badgeWidth - 5, midY, x + badgeWidth - 8, midY - 3,
+                    x + badgeWidth - 11, midY, x + badgeWidth - 8, midY + 3)
             g.fillPolygon(
                 intArrayOf(right[0], right[2], right[4], right[6]),
                 intArrayOf(right[1], right[3], right[5], right[7]), 4
             )
 
-            var fontSize = 17
+            var fontSize = 12
             var font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
-            while (fontSize > 10 && g.getFontMetrics(font).stringWidth(badge.first) > badgeWidth - 34) {
+            while (fontSize > 6 && g.getFontMetrics(font).stringWidth(badge.first) > badgeWidth - 20) {
                 fontSize--
                 font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
             }
