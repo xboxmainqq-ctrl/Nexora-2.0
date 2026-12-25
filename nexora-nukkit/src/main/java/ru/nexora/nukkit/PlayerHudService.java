@@ -88,13 +88,15 @@ public final class PlayerHudService {
      */
     private List<String> sidebarLines(PlayerProfile profile, RankDefinition rank) {
         return List.of(
-                "§dПРОФИЛЬ §8• §f" + profile.lastKnownName(),
+                "§d✦ ПРОФИЛЬ",
+                "§fНик: §7" + profile.lastKnownName(),
                 "§fРанг: " + rank.color() + rank.displayName(),
-                "§fБаланс: §6" + profile.balance(),
-                "§8────────────",
-                "§dСТАТИСТИКА",
-                "§fУбийства: §a" + profile.kills() + " §8| §fСмерти: §c" + profile.deaths(),
-                "§dmc.nexora.fun"
+                "§fБаланс: §6" + profile.balance() + " монет",
+                "§8──────────────",
+                "§d✦ СТАТИСТИКА",
+                "§fУбийств: §a" + profile.kills(),
+                "§fСмертей: §c" + profile.deaths(),
+                "§d nexora.space"
         );
     }
 
