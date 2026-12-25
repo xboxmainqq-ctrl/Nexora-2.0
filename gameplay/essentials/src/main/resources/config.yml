@@ -1,0 +1,3 @@
+tpa-timeout-seconds: 60
+teleport-cooldown-seconds: 15
+report-cooldown-seconds: 60

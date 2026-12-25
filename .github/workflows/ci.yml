@@ -43,5 +43,8 @@ jobs:
             gameplay/trade/build/libs/NEXORA_Trade-0.1.0-SNAPSHOT.jar
             gameplay/events/build/libs/NEXORA_Events-0.1.0-SNAPSHOT.jar
             gameplay/admin/build/libs/NEXORA_Admin-0.1.0-SNAPSHOT.jar
+            gameplay/ui/build/libs/NEXORA_UI-0.1.0-SNAPSHOT.jar
+            gameplay/donate/build/libs/NEXORA_Donate-0.1.0-SNAPSHOT.jar
+            gameplay/essentials/build/libs/NEXORA_Essentials-0.1.0-SNAPSHOT.jar
           if-no-files-found: error
           retention-days: 14

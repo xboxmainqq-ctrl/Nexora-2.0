@@ -4,9 +4,7 @@ import cn.nukkit.Player;
 import cn.nukkit.command.*;
 import cn.nukkit.event.*;
 import cn.nukkit.event.player.*;
-import cn.nukkit.form.window.FormWindowSimple;
-import cn.nukkit.form.element.ElementButton;
-import cn.nukkit.form.response.FormResponseSimple;
+import ru.nexora.gameplay.ui.ChestUI;
 import cn.nukkit.item.Item;
 import cn.nukkit.plugin.PluginBase;
 import ru.nexora.nukkit.NexoraPlugin;
@@ -18,14 +16,14 @@ import java.io.*;
 public final class TradePlugin extends PluginBase implements Listener {
     private NexoraPlugin core;private PvpPlugin pvp;private volatile boolean active;
     private record Product(String key,int id,String name,int buy,int sell){}
-    private record Menu(FormWindowSimple window,boolean buy,List<Product> items){}
+    private ChestUI ui;
     private final Map<String,Product> products=new LinkedHashMap<>();
-    private final Map<UUID,Menu> menus=new HashMap<>();
+    
     private final Set<UUID> busy=new HashSet<>();
     private final Properties pending=new Properties();private Path journal;
     @Override public void onEnable(){
         core=(NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");pvp=(PvpPlugin)getServer().getPluginManager().getPlugin("NEXORA_PvP");
-        saveDefaultConfig();journal=getDataFolder().toPath().resolve("pending-trades.properties");
+        ui=(ChestUI)getServer().getPluginManager().getPlugin("NEXORA_UI");saveDefaultConfig();journal=getDataFolder().toPath().resolve("pending-trades.properties");
         try{if(Files.exists(journal))try(Reader r=Files.newBufferedReader(journal)){pending.load(r);}}catch(IOException e){getLogger().error("Trade journal unreadable",e);getServer().getPluginManager().disablePlugin(this);return;}
         for(String key:getConfig().getSection("items").getKeys(false)){
             String path="items."+key+".";
@@ -59,18 +57,15 @@ public final class TradePlugin extends PluginBase implements Listener {
         catch(NumberFormatException e){p.sendMessage("§cВведите количество от 1 до 64.");}return true;
     }
     private void show(Player p,boolean buy){
-        List<Product> list=List.copyOf(products.values());FormWindowSimple f=new FormWindowSimple(buy?"§l§dNEXORA • Магазин":"§l§6NEXORA • Скупщик","§7Каждая кнопка — "+(buy?"купить":"продать")+" 16 шт. Цена в монетах.");
-        for(Product a:list)f.addButton(new ElementButton(a.name()+" ×16\n§6"+(buy?a.buy():a.sell())*16+" монет"));
-        menus.put(p.getUniqueId(),new Menu(f,buy,list));p.showFormWindow(f);
+        List<ChestUI.Button> buttons=new ArrayList<>();int slot=10;
+        for(Product a:products.values()){
+            if(slot%9==8)slot+=2;
+            if(slot>=44)break;
+            buttons.add(new ChestUI.Button(slot++,a.id(),"§f"+a.name()+" ×16",q->trade(q,buy,a,16),"§6"+(buy?a.buy():a.sell())*16+" монет", "§7Нажмите для "+(buy?"покупки":"продажи")));
+        }
+        buttons.add(new ChestUI.Button(45,262,"§7Назад",q->getServer().dispatchCommand(q,"menu")));
+        ui.open(p,buy?"§5✦ NEXORA • МАГАЗИН":"§6✦ NEXORA • СКУПЩИК",buttons);
     }
-    @EventHandler public void form(PlayerFormRespondedEvent e){
-        UUID id=e.getPlayer().getUniqueId();Menu menu=menus.get(id);
-        if(menu==null||e.getWindow()!=menu.window())return;
-        menus.remove(id);
-        if(e.wasClosed()||!(e.getResponse() instanceof FormResponseSimple result))return;
-        int button=result.getClickedButtonId();if(button>=0&&button<menu.items().size())trade(e.getPlayer(),menu.buy(),menu.items().get(button),16);
-    }
-    @EventHandler public void quit(PlayerQuitEvent e){menus.remove(e.getPlayer().getUniqueId());}
     private boolean allowed(Player p){return p!=null&&p.isOnline()&&p.isSurvival()&&!pvp.inCombat(p);}
     private int count(Player p,Product product){
         int n=0;for(int slot=0;slot<36;slot++){Item i=p.getInventory().getItem(slot);if(i.getId()==product.id()&&i.getDamage()==0&&!i.hasCompoundTag())n+=i.getCount();}return n;

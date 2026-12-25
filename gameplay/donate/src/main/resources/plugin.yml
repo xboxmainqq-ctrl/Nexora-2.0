@@ -1,0 +1,25 @@
+name: NEXORA_Donate
+main: ru.nexora.gameplay.donate.DonatePlugin
+version: "0.2.0"
+api: ["1.0.0"]
+depend: [NEXORA, NEXORA_UI]
+commands:
+  donate:
+    description: Донат и привилегии
+    usage: /donate
+  donshop:
+    description: Магазин за NXCoins
+    usage: /donshop
+  cases:
+    description: Кейсы за игровые ключи
+    usage: /cases
+  nexcoins:
+    description: Баланс донат-коинов
+    usage: /nexcoins
+  donateadmin:
+    description: Выдача игровых ключей и NXCoins
+    usage: /donateadmin <ник> <coins|keys> <число>
+    permission: nexora.donate.admin
+permissions:
+  nexora.donate.admin:
+    default: op

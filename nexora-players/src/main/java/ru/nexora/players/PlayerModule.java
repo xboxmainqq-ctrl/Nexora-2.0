@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 public final class PlayerModule implements NexoraModule {
     private PlayerRepository repository;
     private RankRepository rankRepository;
+    private ru.nexora.players.storage.GameplayRepository gameplay;
 
     @Override
     public String name() {
@@ -32,10 +33,11 @@ public final class PlayerModule implements NexoraModule {
         DatabaseService database = context.databaseService()
                 .orElseThrow(() -> new IllegalStateException("Players module requires a database service"));
         new MigrationRunner(database)
-                .migrate(List.of(new PlayerSchemaMigration(), new RankSchemaMigration()))
+                .migrate(List.of(new PlayerSchemaMigration(), new RankSchemaMigration(), new ru.nexora.players.storage.GameplaySchemaMigration()))
                 .get(20, TimeUnit.SECONDS);
         repository = new PlayerRepository(database);
         rankRepository = new RankRepository(database);
+        gameplay = new ru.nexora.players.storage.GameplayRepository(database);
         context.logger().info("Player profiles and economy storage are ready.");
     }
 
@@ -43,6 +45,8 @@ public final class PlayerModule implements NexoraModule {
         if (rankRepository == null) throw new IllegalStateException("Players module is not enabled");
         return rankRepository;
     }
+
+    public ru.nexora.players.storage.GameplayRepository gameplay() { if(gameplay==null)throw new IllegalStateException("Not enabled");return gameplay; }
 
     public PlayerRepository repository() {
         if (repository == null) throw new IllegalStateException("Players module is not enabled");
@@ -53,5 +57,6 @@ public final class PlayerModule implements NexoraModule {
     public void onDisable() {
         repository = null;
         rankRepository = null;
+        gameplay = null;
     }
 }

@@ -1,10 +1,13 @@
 name: NEXORA_Farm
 main: ru.nexora.gameplay.farm.FarmPlugin
-version: "0.1.0"
+version: "0.2.0"
 api: ["1.0.0"]
-depend: [NEXORA]
+depend: [NEXORA, NEXORA_UI]
 author: NEXORA
 commands:
   farm:
     description: Награды за фермерство
     usage: /farm
+  farmer:
+    description: Ежедневные задания фермера
+    usage: /farmer

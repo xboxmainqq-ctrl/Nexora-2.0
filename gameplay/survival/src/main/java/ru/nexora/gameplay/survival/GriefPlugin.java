@@ -2,6 +2,7 @@ package ru.nexora.gameplay.survival;
 import cn.nukkit.Player;
 import cn.nukkit.block.Block;
 import ru.nexora.nukkit.NexoraPlugin;
+import ru.nexora.gameplay.ui.ChestUI;
 import cn.nukkit.command.*;
 import cn.nukkit.item.Item;
 import cn.nukkit.level.*;
@@ -13,6 +14,7 @@ import java.io.*;
 
 public final class GriefPlugin extends PluginBase {
     private PvpPlugin pvp;
+    private ChestUI ui;
     private NexoraPlugin foundation;
     private volatile boolean active;
     private final Map<UUID,Invite> invitations=new HashMap<>();
@@ -24,7 +26,7 @@ public final class GriefPlugin extends PluginBase {
     private final Map<UUID,Long> cooldown=new HashMap<>();
     private int homeDelay,food,wood;
     @Override public void onEnable(){
-        pvp=(PvpPlugin)getServer().getPluginManager().getPlugin("NEXORA_PvP");foundation=(NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");saveDefaultConfig();
+        pvp=(PvpPlugin)getServer().getPluginManager().getPlugin("NEXORA_PvP");foundation=(NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");ui=(ChestUI)getServer().getPluginManager().getPlugin("NEXORA_UI");saveDefaultConfig();
         file=getDataFolder().toPath().resolve("players.properties");
         homeDelay=Math.clamp(getConfig().getInt("home-cooldown-seconds",60),5,600);
         food=Math.clamp(getConfig().getInt("starter-food",16),1,64);
@@ -77,6 +79,10 @@ public final class GriefPlugin extends PluginBase {
                 }catch(RuntimeException e){p.sendMessage("§cДом недоступен. Установите новый.");}
             }
             case "kit" -> {
+                if(args.length==0){ui.open(p,"§5✦ NEXORA • КИТЫ",List.of(
+                    new ChestUI.Button(21,272,"§aСтартовый",q->getServer().dispatchCommand(q,"kit start"),"§7Один раз"),
+                    new ChestUI.Button(23,297,"§eЕжедневный",q->getServer().dispatchCommand(q,"kit daily"),"§7Раз в день"),
+                    new ChestUI.Button(45,262,"§7Назад",q->getServer().dispatchCommand(q,"menu"))));break;}
                 boolean daily=args.length==1&&args[0].equalsIgnoreCase("daily");
                 if(args.length>1||(args.length==1&&!daily&&!args[0].equalsIgnoreCase("start"))){p.sendMessage("§e/kit start | /kit daily");break;}
                 String key=id+(daily?".daily":".kit");String mark=daily?java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString():"claimed";

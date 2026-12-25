@@ -3,8 +3,7 @@ import cn.nukkit.Player;
 import cn.nukkit.command.*;
 import cn.nukkit.event.*;
 import cn.nukkit.event.player.*;
-import cn.nukkit.form.window.FormWindowSimple;
-import cn.nukkit.form.element.ElementButton;
+import ru.nexora.gameplay.ui.ChestUI;
 import cn.nukkit.plugin.PluginBase;
 import ru.nexora.nukkit.NexoraPlugin;
 import ru.nexora.nukkit.commands.*;
@@ -14,9 +13,9 @@ import java.io.*;
 
 public final class AdminPlugin extends PluginBase implements Listener {
  private final Properties mutes=new Properties();private Path file;private NexoraPlugin core;
- private final Map<UUID,FormWindowSimple> menus=new HashMap<>();
+ private ChestUI ui;
  @Override public void onEnable(){
-  core=(NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");saveDefaultConfig();file=getDataFolder().toPath().resolve("mutes.properties");
+  core=(NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");ui=(ChestUI)getServer().getPluginManager().getPlugin("NEXORA_UI");saveDefaultConfig();file=getDataFolder().toPath().resolve("mutes.properties");
   try{if(Files.exists(file))try(Reader r=Files.newBufferedReader(file)){mutes.load(r);}}catch(IOException e){getLogger().error("Cannot read mutes",e);getServer().getPluginManager().disablePlugin(this);return;}
   getServer().getPluginManager().registerEvents(this,this);
  }
@@ -36,7 +35,13 @@ public final class AdminPlugin extends PluginBase implements Listener {
  @Override public boolean onCommand(CommandSender s,Command c,String label,String[] a){
   if(!s.hasPermission("nexora.gameplay.admin"))return true;
   if(a.length==0){
-   if(s instanceof Player p){FormWindowSimple f=new FormWindowSimple("§l§dNEXORA • Админ","§7Онлайн: "+getServer().getOnlinePlayers().size());f.addButton(new ElementButton("Онлайн игроки"));f.addButton(new ElementButton("Команды управления"));menus.put(p.getUniqueId(),f);p.showFormWindow(f);}else help(s);return true;
+   if(s instanceof Player p){ui.open(p,"§c✦ NEXORA • АДМИН",List.of(
+       new ChestUI.Button(13,339,"§fОнлайн: "+getServer().getOnlinePlayers().size(),q->getServer().dispatchCommand(q,"nadmin online")),
+       new ChestUI.Button(20,296,"§aФермерский ивент",q->getServer().dispatchCommand(q,"eventadmin farm")),
+       new ChestUI.Button(22,276,"§cPvP ивент",q->getServer().dispatchCommand(q,"eventadmin pvp")),
+       new ChestUI.Button(24,166,"§cОстановить ивент",q->getServer().dispatchCommand(q,"eventadmin stop")),
+       new ChestUI.Button(31,340,"§eКоманды управления",this::help),
+       new ChestUI.Button(40,54,"§6Журнал торговли",q->getServer().dispatchCommand(q,"tradeadmin"))));}else help(s);return true;
   }
   switch(a[0]){
    case "online" -> s.sendMessage("§fОнлайн: "+getServer().getOnlinePlayers().values().stream().map(Player::getName).toList());
@@ -59,9 +64,4 @@ public final class AdminPlugin extends PluginBase implements Listener {
   }return true;
  }
  private void help(CommandSender s){s.sendMessage("§d/nadmin online | setspawn | kick <ник> [причина] | mute <ник> <мин> | unmute <ник>\n§7/eventadmin — ивенты; /tradeadmin — журнал торговли; /setrank — привилегии.");}
- @EventHandler public void form(PlayerFormRespondedEvent e){
-  Player p=e.getPlayer();FormWindowSimple f=menus.remove(p.getUniqueId());if(f==null||e.getWindow()!=f||e.wasClosed()||!p.hasPermission("nexora.gameplay.admin"))return;
-  help(p);p.sendMessage("§fОнлайн: "+getServer().getOnlinePlayers().size());
- }
- @EventHandler public void quit(PlayerQuitEvent e){menus.remove(e.getPlayer().getUniqueId());}
 }

@@ -1,0 +1,9 @@
+name: NEXORA_UI
+main: ru.nexora.gameplay.ui.ChestUI
+version: "0.2.0"
+api: ["1.0.0"]
+depend: [NEXORA]
+commands:
+  menu:
+    description: Главное меню NEXORA
+    usage: /menu

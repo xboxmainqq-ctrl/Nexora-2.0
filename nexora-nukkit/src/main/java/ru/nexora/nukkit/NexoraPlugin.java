@@ -146,6 +146,16 @@ public final class NexoraPlugin extends PluginBase {
         return true;
     }
 
+    public ru.nexora.players.storage.GameplayRepository gameplay() {
+        if(!acceptingAsyncCallbacks||playerModule==null)throw new IllegalStateException("Foundation disabled");
+        return playerModule.gameplay();
+    }
+    public void refreshGameplayProfile(Player player) {
+        if(player.isOnline()&&rankService!=null)rankService.load(player);
+    }
+    public ru.nexora.players.model.RankDefinition gameplayRank(UUID id) {
+        return rankService==null?ru.nexora.players.model.RankDefinition.get("default"):rankService.rank(id);
+    }
     public java.util.concurrent.CompletableFuture<Void> adjustGameplayBalance(UUID id,long amount,String token) {
         if(!acceptingAsyncCallbacks||playerModule==null)
             return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("Foundation disabled"));

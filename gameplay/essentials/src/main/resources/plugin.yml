@@ -1,0 +1,54 @@
+name: NEXORA_Essentials
+main: ru.nexora.gameplay.essentials.EssentialsPlugin
+version: "0.2.0"
+api: ["1.0.0"]
+depend: [NEXORA, NEXORA_UI, NEXORA_PvP]
+commands:
+  tpa:
+    description: Запрос телепортации
+    usage: /tpa <ник>
+  tpaccept:
+    description: Принять запрос
+    usage: /tpaccept
+  tpdeny:
+    description: Отклонить запрос
+    usage: /tpdeny
+  warp:
+    description: Варпы сервера
+    usage: /warp [имя]
+  setwarp:
+    description: Сохранить публичный варп
+    usage: /setwarp <имя>
+    permission: nexora.essentials.warp
+  delwarp:
+    description: Удалить варп
+    usage: /delwarp <имя>
+    permission: nexora.essentials.warp
+  back:
+    description: Вернуться к предыдущему месту телепортации
+    usage: /back
+  hat:
+    description: Надеть предмет из руки
+    usage: /hat
+    permission: nexora.perk.hat
+  playtime:
+    description: Время игры
+    usage: /playtime
+  warps:
+    description: Список варпов
+    usage: /warps
+  report:
+    description: Жалоба администрации
+    usage: /report <ник> <причина>
+  ec:
+    description: Личный эндер-сундук
+    usage: /ec
+    aliases: [enderchest]
+    permission: nexora.perk.enderchest
+permissions:
+  nexora.essentials.warp:
+    default: op
+  nexora.perk.hat:
+    default: op
+  nexora.perk.enderchest:
+    default: op
