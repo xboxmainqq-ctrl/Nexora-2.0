@@ -16,7 +16,6 @@ public record RankDefinition(String key, String displayName, String prefix, Stri
      */
     private static String badge(int firstCodePoint) {
         return new String(Character.toChars(firstCodePoint));
-        return result.toString();
     }
 
     private static RankDefinition donor(String key, String color, int homes, int firstGlyph, String... perks) {
