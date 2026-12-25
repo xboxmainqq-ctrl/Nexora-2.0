@@ -25,74 +25,74 @@ dependencies {
     compileOnly("com.nukkit-mot:nukkit-mot:1.26.70-R1")
 }
 
-// Two adjacent 32px glyph cells form one compact 64px-wide badge.
+// One 32px glyph cell is one compact badge; no multi-glyph horizontal scaling.
 val generatedBadgeAtlas = layout.buildDirectory.file("generated/rank-badges/font/glyph_E2.png")
 tasks.register("generateRankBadgeAtlas") {
     outputs.file(generatedBadgeAtlas)
     doLast {
         val size = 512
         val cell = size / 16
-        val badgeWidth = cell * 2
+        val badgeWidth = cell
         val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
         val g = image.createGraphics()
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         val badges = listOf(
             Triple("VIP", 0x36B86A, 0x174F35),
-            Triple("PREMIUM", 0x32B9D5, 0x15536A),
+            Triple("PREM", 0x32B9D5, 0x15536A),
             Triple("HERO", 0xE6B83F, 0x72501A),
             Triple("ELITE", 0xB96BE0, 0x52236F),
-            Triple("OVERLORD", 0xE58B36, 0x713A19),
+            Triple("OVER", 0xE58B36, 0x713A19),
             Triple("LEGEND", 0xE45A55, 0x752B2A),
-            Triple("PHANTOM", 0x9656C8, 0x45205F),
+            Triple("PHAN", 0x9656C8, 0x45205F),
             Triple("TITAN", 0x38AFC0, 0x15515C),
             Triple("DIVINE", 0x54C9D5, 0x1B6870),
             Triple("NEXUS", 0xC77BFF, 0x552080),
-            Triple("HELPER", 0x42B96B, 0x1C5B35),
-            Triple("BUILDER", 0x5FAD55, 0x2A5926),
-            Triple("MODERATOR", 0x4F8FE0, 0x234879),
-            Triple("SR.MOD", 0x477ED0, 0x1D3F70),
+            Triple("HELP", 0x42B96B, 0x1C5B35),
+            Triple("BUILD", 0x5FAD55, 0x2A5926),
+            Triple("MOD", 0x4F8FE0, 0x234879),
+            Triple("SRM", 0x477ED0, 0x1D3F70),
             Triple("ADMIN", 0xE45454, 0x762323),
-            Triple("SR.ADMIN", 0xB83B45, 0x641B25),
-            Triple("DEVELOPER", 0x38B8D0, 0x155B69),
-            Triple("CURATOR", 0xB56BDB, 0x54266F),
+            Triple("SRA", 0xB83B45, 0x641B25),
+            Triple("DEV", 0x38B8D0, 0x155B69),
+            Triple("CUR", 0xB56BDB, 0x54266F),
             Triple("OWNER", 0xE5AD38, 0x79501A)
         )
         badges.forEachIndexed { index, badge ->
-            val x = (index % 8) * badgeWidth
-            val y = (index / 8) * cell
+            val x = (index % 16) * badgeWidth
+            val y = (index / 16) * cell
             val light = Color(badge.second)
             val dark = Color(badge.third)
 
             // Dark outer shadow, metallic frame and glossy gradient body.
             g.color = Color(0, 0, 0, 180)
-            g.fillRoundRect(x + 2, y + 7, badgeWidth - 5, cell - 13, 9, 9)
+            g.fillRoundRect(x + 1, y + 9, badgeWidth - 2, cell - 18, 5, 5)
             g.paint = GradientPaint(x.toFloat(), (y + 3).toFloat(), light, x.toFloat(), (y + cell - 4).toFloat(), dark)
-            g.fillRoundRect(x + 2, y + 5, badgeWidth - 5, cell - 13, 9, 9)
+            g.fillRoundRect(x + 1, y + 7, badgeWidth - 2, cell - 18, 5, 5)
             g.color = Color(255, 255, 255, 235)
             g.stroke = BasicStroke(1.7f)
             g.drawRoundRect(x + 2, y + 5, badgeWidth - 5, cell - 13, 9, 9)
             g.color = Color(255, 255, 255, 75)
             g.stroke = BasicStroke(1.0f)
-            g.drawLine(x + 9, y + 9, x + badgeWidth - 9, y + 9)
+            g.drawLine(x + 5, y + 9, x + badgeWidth - 5, y + 9)
 
             // Symmetric jewel-like end caps, kept inside the 4-cell strip.
             val midY = y + cell / 2
-            val diamond = intArrayOf(x + 5, midY, x + 8, midY - 3, x + 11, midY, x + 8, midY + 3)
+            val diamond = intArrayOf(x + 3, midY, x + 5, midY - 2, x + 7, midY, x + 5, midY + 2)
             val xs = intArrayOf(diamond[0], diamond[2], diamond[4], diamond[6])
             val ys = intArrayOf(diamond[1], diamond[3], diamond[5], diamond[7])
             g.color = Color(255, 230, 150, 235)
             g.fillPolygon(xs, ys, 4)
-            val right = intArrayOf(x + badgeWidth - 5, midY, x + badgeWidth - 8, midY - 3,
-                    x + badgeWidth - 11, midY, x + badgeWidth - 8, midY + 3)
+            val right = intArrayOf(x + badgeWidth - 3, midY, x + badgeWidth - 5, midY - 2,
+                    x + badgeWidth - 7, midY, x + badgeWidth - 5, midY + 2)
             g.fillPolygon(
                 intArrayOf(right[0], right[2], right[4], right[6]),
                 intArrayOf(right[1], right[3], right[5], right[7]), 4
             )
 
-            var fontSize = 12
+            var fontSize = 8
             var font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
-            while (fontSize > 6 && g.getFontMetrics(font).stringWidth(badge.first) > badgeWidth - 20) {
+            while (fontSize > 4 && g.getFontMetrics(font).stringWidth(badge.first) > badgeWidth - 8) {
                 fontSize--
                 font = Font(Font.SANS_SERIF, Font.BOLD, fontSize)
             }
