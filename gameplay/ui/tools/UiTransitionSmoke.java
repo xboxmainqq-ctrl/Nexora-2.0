@@ -80,48 +80,56 @@ public final class UiTransitionSmoke extends PluginBase {
     require(packet(tap(newPage,38,0,102)).isCancelled(),"unidentified stale page packet not rejected");
     later(3,()->{
       require(selections==1,"old page click activated successor");
-      ui.close(player);int oldWindow=window;open("AFTER EXPLICIT CLOSE");
-      later(22,()->late(oldWindow));
+      // Exact real mobile packet observed in the live /shop → /sell failure.
+      int before=player.packets.size();
+      ContainerClosePacket manual=new ContainerClosePacket();manual.windowId=window;manual.type=ContainerType.NONE;manual.wasServerInitiated=false;
+      require(packet(manual).isCancelled(),"manual NONE close fell through");
+      require(player.getWindowId(inv)<0,"manual close left old window");
+      require(player.packets.subList(before,player.packets.size()).stream().anyMatch(p->p instanceof ContainerClosePacket c&&c.windowId==window&&!c.wasServerInitiated&&c.type==ContainerType.CONTAINER),"missing close response for live mobile NONE packet");
+      open("AFTER MOBILE CLOSE");
+      later(22,this::serverClose);
     });
   });
  }
- private void late(int oldWindow){
-  Inventory next=menu();int current=player.getWindowId(next);
-  ContainerClosePacket late=new ContainerClosePacket();late.windowId=-1;late.type=ContainerType.CONTAINER;late.wasServerInitiated=false;
-  require(packet(late).isCancelled(),"late -1 ack fell through");
-  require(player.getWindowId(next)==current&&ui.hasOpenOrPending(player),"late -1 destroyed new page");
-  ContainerClosePacket old=new ContainerClosePacket();old.windowId=oldWindow;old.type=ContainerType.CONTAINER;old.wasServerInitiated=false;
-  require(packet(old).isCancelled(),"exact old ID ack fell through");
-  int before=player.packets.size();ContainerClosePacket close=new ContainerClosePacket();close.windowId=current;close.type=ContainerType.CONTAINER;close.wasServerInitiated=false;
-  require(packet(close).isCancelled(),"explicit fake close fell through");
-  require(player.getWindowId(next)<0,"explicit close failed");
-  require(player.packets.subList(before,player.packets.size()).stream().noneMatch(p->p instanceof ContainerClosePacket c&&c.windowId==current&&!c.wasServerInitiated),"false response emitted");
-  open("GHOST FIRST");
-  later(22,()->{
-    Inventory ghost=menu();int ghostId=player.getWindowId(ghost);
-    // Client has closed the visible chest but no close packet reached us.
-    // A brand new independent open must NOT only replace invisible contents.
-    open("FRESH SECOND");
-    later(22,()->{
-      Inventory fresh=menu();require(fresh!=ghost&&player.getWindowId(fresh)!=ghostId,"independent open kept invisible ghost");
-      require(player.getWindowId(ghost)<0,"old ghost remains registered");
-      packet(new CommandRequestPacket());require(!ui.hasOpenOrPending(player)&&player.getWindowId(fresh)<0,"network command failed to reset ghost");
-      open("FRESH THIRD");
-      later(32,()->{
-        Inventory third=menu();
-        ContainerClosePacket ambiguous=new ContainerClosePacket();ambiguous.windowId=-1;ambiguous.type=ContainerType.NONE;ambiguous.wasServerInitiated=false;
-        require(packet(ambiguous).isCancelled(),"manual -1 NONE not consumed");
-        require(!ui.hasOpenOrPending(player)&&player.getWindowId(third)<0,"manual -1 NONE left ghost");
-        open("FRESH FOURTH");
-        later(22,()->{
-          Inventory fourth=menu();require(fourth!=third,"fourth open failed");
-          packet(new CommandRequestPacket());require(!ui.hasOpenOrPending(player),"command reset failed second time");
-          getLogger().info("UI081_REOPEN_PASS: absent close, independent open, command reset, manual -1 NONE and repeat reopen");
-          formStart();
-        });
-      });
-    });
-  });
+ private ContainerClosePacket closePacket(int id,ContainerType type){ContainerClosePacket p=new ContainerClosePacket();p.windowId=id;p.type=type;p.wasServerInitiated=false;return p;}
+ private void serverClose(){
+   Inventory old=menu();int oldId=player.getWindowId(old);
+   ui.close(player);open("AFTER SERVER CLOSE");
+   int start=player.packets.size();
+   later(20,()->{
+     require(player.packets.subList(start,player.packets.size()).stream().noneMatch(p->p instanceof ContainerOpenPacket),"new window opened before close ack");
+     require(packet(closePacket(-1,ContainerType.NONE)).isCancelled(),"ambiguous response not handled");
+     require(player.packets.subList(start,player.packets.size()).stream().anyMatch(p->p instanceof ContainerClosePacket c&&c.windowId==oldId&&!c.wasServerInitiated),"server close ACK response missing");
+     later(10,()->{
+       Inventory next=menu();int nextId=player.getWindowId(next);
+       require(next!=old&&nextId!=oldId,"new window didn't open after response");
+       int n=player.packets.size();
+       require(packet(closePacket(oldId,ContainerType.NONE)).isCancelled(),"old duplicate fell through");
+       require(player.getWindowId(next)==nextId&&player.packets.size()==n,"duplicate old close modified new window");
+       // No client close reaches us: independent open requests a close and waits for ACK.
+       open("GHOST RECOVERY");
+       later(10,()->{
+          require(packet(closePacket(nextId,ContainerType.NONE)).isCancelled(),"ghost close ACK not consumed");
+          later(12,()->{
+             Inventory fresh=menu();int freshId=player.getWindowId(fresh);
+             require(fresh!=next&&player.getWindowId(next)<0,"independent open kept invisible ghost");
+             int m=player.packets.size();
+             require(packet(closePacket(-1,ContainerType.NONE)).isCancelled(),"manual -1 not handled");
+             require(!ui.hasOpenOrPending(player)&&player.getWindowId(fresh)<0,"manual -1 left stale menu");
+             require(player.packets.subList(m,player.packets.size()).stream().anyMatch(p->p instanceof ContainerClosePacket c&&c.windowId==freshId&&!c.wasServerInitiated),"manual -1 response missing");
+             open("FRESH FOURTH");
+             later(22,()->{
+                Inventory fourth=menu();require(fourth!=fresh,"repeat reopen failed");
+                int fourthId=player.getWindowId(fourth);
+                packet(new CommandRequestPacket());require(!ui.hasOpenOrPending(player),"command reset failed");
+                require(packet(closePacket(fourthId,ContainerType.NONE)).isCancelled(),"command reset ACK missing");
+                getLogger().info("UI082_HANDSHAKE_PASS: real mobile NONE exact close response, server close waits then acknowledges -1, duplicate ignored, independent reopen and normal client -1 recovery");
+                formStart();
+             });
+          });
+       });
+     });
+   });
  }
  private void formStart(){
   ui.onCommand(player,getServer().getCommandMap().getCommand("uimode"),"uimode",new String[]{"form"});
@@ -139,7 +147,7 @@ public final class UiTransitionSmoke extends PluginBase {
   later(8,()->{
     require(selections==2&&player.lastForm!=old&&player.lastForm.getTitle().contains("FORM PAGE TWO")&&player.formOpen,"form navigation failed");
     ui.close(player);require(!ui.hasOpenOrPending(player),"stale form state");
-    getLogger().info("UI08_SMOKE_PASS: real 54-slot inventory page replacement same window, idle top and stale IDs handled, delayed -1/old-ID ACK did not close new page, explicit close no false response, native form transitions, no duplicate clicks.");
+    getLogger().info("UI08_SMOKE_PASS: 54-slot in-place pages, stale stack IDs, matched close responses, deferred reopening, native form navigation.");
   });
  }
 }

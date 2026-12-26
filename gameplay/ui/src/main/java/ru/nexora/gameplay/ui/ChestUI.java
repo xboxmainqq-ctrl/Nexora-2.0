@@ -68,7 +68,10 @@ public final class ChestUI extends PluginBase implements Listener {
     }
     private void note(String message){trace.addLast(message);if(trace.size()>30)trace.removeFirst();}
     private int settleDelay(Player p){return (int)Math.max(0,settleUntil.getOrDefault(p.getUniqueId(),0L)-getServer().getTick());}
-    private record ClosedWindow(int id,long expires,long recentUntil){}
+    private static final class ClosedWindow {
+        final int id; final long expires, deadlineTick; boolean awaiting;
+        ClosedWindow(int id,long expires,long deadlineTick,boolean awaiting){this.id=id;this.expires=expires;this.deadlineTick=deadlineTick;this.awaiting=awaiting;}
+    }
     private final Map<UUID,Deque<ClosedWindow>> recentClosed=new HashMap<>();
     private static final class Session {
         final Pos pos; final Menu window;final Set<Integer> requests=new LinkedHashSet<>();
@@ -112,11 +115,10 @@ public final class ChestUI extends PluginBase implements Listener {
             int id=p.getWindowId(this);boolean matching=s!=null&&s.window==this;
             boolean response=p.getClosingWindowId()==id;
             if(id>=0){
-                rememberClose(p,id);note("close #"+id+" client="+response+" silent="+(matching&&s.silentClose));
-                if(p.getClosingWindowId()!=Integer.MAX_VALUE&&(!matching||!s.silentClose)){
-                    ContainerClosePacket packet=new ContainerClosePacket();packet.windowId=id;
-                    packet.type=ContainerType.CONTAINER;packet.wasServerInitiated=!response;p.dataPacket(packet);
-                }
+                boolean silent=p.getClosingWindowId()==Integer.MAX_VALUE||(matching&&s.silentClose);
+                rememberClose(p,id,!response&&!silent);
+                note("close #"+id+" response="+response+" silent="+silent);
+                if(!silent)sendClose(p,id,!response);
             }
             viewers.remove(p);
             if(matching){
@@ -131,7 +133,7 @@ public final class ChestUI extends PluginBase implements Listener {
             if(Files.exists(modeFile))try(Reader r=Files.newBufferedReader(modeFile)){viewModes.load(r);}
         }catch(IOException e){getLogger().warning("Menu preferences could not be loaded: "+e.getMessage());}
         getServer().getPluginManager().registerEvents(this,this);
-        getServer().getLogger().info("NEXORA UI 0.8.1: independent reopen, stale close recovery, native Bedrock fallback");
+        getServer().getLogger().info("NEXORA UI 0.8.2: acknowledged close handshake, deferred chest opens, mobile fallback");
     }
     private boolean formMode(Player p){return "form".equals(viewModes.getProperty(p.getUniqueId().toString()));}
     private void setMode(Player p,String mode)throws IOException{
@@ -181,11 +183,29 @@ public final class ChestUI extends PluginBase implements Listener {
             try{button.action().accept(p);}catch(RuntimeException ex){getLogger().error("Form action failed",ex);p.sendMessage("§cОшибка меню.");}
         },1);
     }
-    private void rememberClose(Player p,int id){
+    private void sendClose(Player p,int id,boolean initiated){
+        ContainerClosePacket response=new ContainerClosePacket();response.windowId=id;
+        response.type=ContainerType.CONTAINER;response.wasServerInitiated=initiated;p.dataPacket(response);
+        note("tx close #"+id+" flag="+initiated);
+    }
+    private void rememberClose(Player p,int id,boolean awaiting){
         long now=System.currentTimeMillis();Deque<ClosedWindow> windows=recentClosed.computeIfAbsent(p.getUniqueId(),ignored->new ArrayDeque<>());
-        windows.removeIf(w->w.id()==id||w.expires()<now);windows.addLast(new ClosedWindow(id,now+8000,now+2200));
+        windows.removeIf(w->w.id==id||w.expires<now);
+        windows.addLast(new ClosedWindow(id,now+10000,(long)getServer().getTick()+36,awaiting));
         settleUntil.put(p.getUniqueId(),(long)getServer().getTick()+8);
         while(windows.size()>12)windows.removeFirst();
+    }
+    private ClosedWindow pendingClose(Player p){
+        Deque<ClosedWindow> windows=recentClosed.get(p.getUniqueId());
+        if(windows==null)return null;
+        for(var iter=windows.descendingIterator();iter.hasNext();){ClosedWindow w=iter.next();if(w.awaiting)return w;}
+        return null;
+    }
+    private void acknowledge(Player p,ClosedWindow w){
+        if(!w.awaiting)return;
+        w.awaiting=false;ackCount++;
+        sendClose(p,w.id,false); // Bedrock expects response even to a server-requested close.
+        settleUntil.put(p.getUniqueId(),(long)getServer().getTick()+4);
     }
     private Item icon(int id,int meta,String label,List<String> lore){return decorateItem(Item.get(id,meta,1),label,lore);}
     private Item previewIcon(Button button){
@@ -276,6 +296,14 @@ public final class ChestUI extends PluginBase implements Listener {
                ||!air(pos.level,pos.x,pos.y,pos.z)||!air(pos.level,pos.x+pos.dx,pos.y,pos.z+pos.dz)){
                 failedOpenCount++;close(p);p.sendMessage("§eНе удалось открыть меню: освободите место и повторите команду.");return;
             }
+            ClosedWindow pending=pendingClose(p);
+            if(pending!=null){
+                // Do not race a new ContainerOpen ahead of the client's close response.
+                if(getServer().getTick()<pending.deadlineTick){scheduleOpen(p,s,attempt,3);return;}
+                pending.awaiting=false;failedOpenCount++;note("close timeout #"+pending.id+"; form fallback");
+                showForm(p,s.window.getTitle(),new ArrayList<>(s.window.buttons.values()));return;
+            }
+            if(settleDelay(p)>0){scheduleOpen(p,s,attempt,settleDelay(p));return;}
             if(p.addWindow(s.window)==-1){
                 if(attempt<2){scheduleOpen(p,s,attempt+1,4);return;}
                 failedOpenCount++;close(p);p.sendMessage("§cМеню не открылось. /uimode form — мобильное меню.");
@@ -395,32 +423,31 @@ public final class ChestUI extends PluginBase implements Listener {
         }
         if(e.getPacket() instanceof ContainerClosePacket packet){
             Deque<ClosedWindow> closed=recentClosed.get(p.getUniqueId());long now=System.currentTimeMillis();
-            if(closed!=null){closed.removeIf(w->w.expires()<now);if(closed.isEmpty()){recentClosed.remove(p.getUniqueId(),closed);closed=null;}}
-            ClosedWindow last=closed==null?null:closed.peekLast();
+            if(closed!=null){closed.removeIf(w->w.expires<now);if(closed.isEmpty()){recentClosed.remove(p.getUniqueId(),closed);closed=null;}}
             Session current=active(p);
-            // Any exact stale fake window ID is safe to suppress even if a real/new form is open.
-            if(last!=null&&closed.stream().anyMatch(w->w.id()==packet.windowId)&&p.getWindowById(packet.windowId)==null){
-                ackCount++;e.setCancelled(true);note("old close #"+packet.windowId);return;
-            }
             note("rx close #"+packet.windowId+" type="+packet.type+" flag="+packet.wasServerInitiated+
                     " active="+(current==null?"none":p.getWindowId(current.window)));
-            // A late ambiguous ACK is only quarantined just after a fresh window opens.
-            // Never ignore an ordinary manual close for the whole old 2.2-second interval.
-            boolean ambiguous=packet.windowId==-1&&(packet.type==ContainerType.CONTAINER||packet.type==ContainerType.NONE);
-            if(last!=null&&packet.windowId==-1&&now<last.recentUntil()&&!foreignWindow(p)
-                 &&(packet.wasServerInitiated||ambiguous&&(current==null||now-current.openedAt<500))){
-                ackCount++;ambiguousCloseCount++;e.setCancelled(true);note("late -1 suppressed");return;
+            ClosedWindow pending=pendingClose(p);
+            // Once a close has been requested, answer the peer's close against that
+            // exact ID before sending another ContainerOpen. Duplicate old IDs are
+            // harmless and never close the new inventory.
+            if(closed!=null&&p.getWindowById(packet.windowId)==null){
+                for(ClosedWindow previous:closed)if(previous.id==packet.windowId){
+                    e.setCancelled(true);acknowledge(p,previous);return;
+                }
             }
-            if(current!=null&&packet.windowId==p.getWindowId(current.window)){
-                e.setCancelled(true);
-                // Client's actual close: if it is an acknowledgement, silently remove it;
-                // otherwise send one server-initiated close, not Nukkit's false response.
-                current.silentClose=packet.wasServerInitiated;
-                rememberClose(p,p.getWindowId(current.window));p.removeWindow(current.window);return;
+            boolean ambiguous=packet.windowId==-1&&(packet.type==ContainerType.CONTAINER||
+                    packet.type==ContainerType.NONE||packet.type==ContainerType.INVENTORY);
+            if(ambiguous&&pending!=null&&!foreignWindow(p)){
+                e.setCancelled(true);ambiguousCloseCount++;acknowledge(p,pending);return;
             }
-            if(current!=null&&packet.windowId==-1&&(ambiguous||packet.type==ContainerType.INVENTORY)){
-                e.setCancelled(true);current.silentClose=packet.wasServerInitiated;
-                rememberClose(p,p.getWindowId(current.window));p.removeWindow(current.window);return;
+            if(current!=null&&(packet.windowId==p.getWindowId(current.window)||ambiguous)){
+                int id=p.getWindowId(current.window);
+                e.setCancelled(true);current.silentClose=true;
+                // Client initiated its own close (observed flag=false/type=NONE).
+                // Remove the server window, then send the response, not a second
+                // server-initiated close. Use the actual opened container type.
+                p.removeWindow(current.window);sendClose(p,id,false);ackCount++;return;
             }
             return;
         }
@@ -500,7 +527,7 @@ public final class ChestUI extends PluginBase implements Listener {
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         if(cmd.getName().equalsIgnoreCase("uiadmin")){
             if(sender instanceof Player){sender.sendMessage("§cТолько консоль.");return true;}
-            sender.sendMessage("NEXORA UI 0.8.1: opens="+openedCount+", selections="+clickCount+", stackRequests="+requestCount+
+            sender.sendMessage("NEXORA UI 0.8.2: opens="+openedCount+", selections="+clickCount+", stackRequests="+requestCount+
                 ", closeAcks="+ackCount+", failedOpens="+failedOpenCount+", pageReplaces="+pageCount+", forms="+formCount+
                 ", formSelections="+formClicks+", lateMinusAck="+ambiguousCloseCount+", sessions="+sessions.size());
             if(args.length>0&&args[0].equalsIgnoreCase("trace"))for(String line:trace)sender.sendMessage(line);
