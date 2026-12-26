@@ -72,6 +72,34 @@ class PlayerRepositoryTest {
     }
 
     @Test
+    void topIncludesOfflinePlayersExcludesStaffAndUsesDeterministicOrder() throws Exception {
+        try(var db=new SqliteDatabaseService(temporaryDirectory.resolve("top.db"))){
+            new MigrationRunner(db).migrate(List.of(new PlayerSchemaMigration(),new RankSchemaMigration())).get();
+            var players=new PlayerRepository(db);var ranks=new RankRepository(db);
+            UUID a=UUID.randomUUID(),b=UUID.randomUUID(),owner=UUID.randomUUID(),blank=UUID.randomUUID();
+            players.loadOrCreate(a,"Aster").get();players.loadOrCreate(b,"Boreal").get();players.loadOrCreate(owner,"Admin").get();players.loadOrCreate(blank,"Zero").get();
+            players.changeBalance(b,200,"test").get();players.changeBalance(a,200,"test").get();players.changeBalance(owner,9999,"test").get();
+            ranks.assign(owner,"owner",null,"test").get();
+            assertEquals(List.of(a,b),players.top(PlayerRepository.TopMetric.BALANCE,10).get().stream().map(PlayerRepository.TopEntry::uuid).toList());
+            assertEquals(List.of(a),players.top(PlayerRepository.TopMetric.BALANCE,1).get().stream().map(PlayerRepository.TopEntry::uuid).toList());
+            players.recordDeath(a,b).get();players.recordDeath(a,owner).get();
+            assertEquals(List.of(b),players.top(PlayerRepository.TopMetric.KILLS,10).get().stream().map(PlayerRepository.TopEntry::uuid).toList());
+            assertThrows(ExecutionException.class,()->players.top(PlayerRepository.TopMetric.KILLS,1000).get());
+        }
+    }
+
+    @Test
+    void higherDonorRanksKeepEarlierPerksWithoutStaffPermissions() {
+        var ranks=List.of("vip","premium","hero","elite","overlord","legend","phantom","titan","divine","nexus");
+        var old=ru.nexora.players.model.RankDefinition.get("default");
+        for(String name:ranks){
+            var rank=ru.nexora.players.model.RankDefinition.get(name);
+            assertTrue(rank.homes()>=old.homes());assertTrue(rank.permissions().containsAll(old.permissions()));
+            assertFalse(rank.administrative());assertTrue(rank.permissions().stream().allMatch(p->p.startsWith("nexora.perk.")));
+            old=rank;
+        }
+    }
+    @Test
     void rejectsBlankPlayerNames() throws Exception {
         try (SqliteDatabaseService database =
                      new SqliteDatabaseService(temporaryDirectory.resolve("validation-test.db"))) {

@@ -4,3 +4,6 @@ starter-wood: 16
 rtp-radius: 500
 rtp-min-distance: 80
 rtp-cooldown-seconds: 120
+
+# Новый радиус безопасного поиска с нативной асинхронной загрузкой.
+rtp-generation-radius: 3000

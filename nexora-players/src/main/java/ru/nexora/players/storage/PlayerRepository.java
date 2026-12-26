@@ -69,6 +69,26 @@ public final class PlayerRepository {
         return result;
     }
 
+    /** Global offline-inclusive leaderboard. Fixed sort fields; no client SQL. */
+    public enum TopMetric { BALANCE, KILLS }
+    public record TopEntry(UUID uuid, String name, long value) {}
+    public CompletableFuture<java.util.List<TopEntry>> top(TopMetric metric, int limit) {
+        Objects.requireNonNull(metric);
+        if(limit<1||limit>50)return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid limit"));
+        String field=metric==TopMetric.BALANCE?"balance":"kills";
+        CompletableFuture<java.util.List<TopEntry>> result=new CompletableFuture<>();
+        database.execute(c->{
+            var entries=new java.util.ArrayList<TopEntry>();
+            // Staff deliberately excluded even where they may have created test balances.
+            String sql="SELECT p.uuid,p.last_known_name,p."+field+" FROM nx_players p LEFT JOIN nx_player_ranks r ON r.player_uuid=p.uuid "+
+                "WHERE p."+field+">0 AND (r.rank_key IS NULL OR LOWER(r.rank_key) NOT IN ('helper','builder','moderator','srmoderator','admin','sradmin','developer','curator','owner') OR (r.expires_at IS NOT NULL AND julianday(r.expires_at)<=julianday('now'))) "+
+                "ORDER BY p."+field+" DESC,LOWER(p.last_known_name),p.uuid LIMIT ?";
+            try(var q=c.prepareStatement(sql)){q.setInt(1,limit);try(var rows=q.executeQuery()){while(rows.next())entries.add(new TopEntry(UUID.fromString(rows.getString(1)),rows.getString(2),rows.getLong(3)));}}
+            result.complete(java.util.List.copyOf(entries));
+        }).exceptionally(e->{result.completeExceptionally(unwrap(e));return null;});
+        return result;
+    }
+
     /**
      * Applies a signed balance change and records it in the ledger atomically.
      * Positive delta deposits money; negative delta withdraws money.

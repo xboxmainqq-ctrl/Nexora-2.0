@@ -26,6 +26,7 @@ public final class PlayerCombatListener implements Listener {
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player victim = event.getEntity();
+        if(victim.getLevel()!=null && java.util.Set.of("nexora_dungeon","nexora_event_arena").contains(victim.getLevel().getFolderName()))return;
         UUID victimId = victim.getUniqueId();
         UUID killerId = findPlayerKiller(victim);
 

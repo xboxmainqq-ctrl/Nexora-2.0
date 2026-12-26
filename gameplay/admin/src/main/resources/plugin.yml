@@ -1,13 +1,22 @@
 name: NEXORA_Admin
 main: ru.nexora.gameplay.admin.AdminPlugin
-version: "0.3.0"
+version: "0.5.0"
 api: ["1.0.0"]
 depend: [NEXORA, NEXORA_UI]
 commands:
   nadmin:
-    description: Управление сервером
+    description: Управление сервером и журнал модерации
     usage: /nadmin
-    permission: nexora.gameplay.admin
 permissions:
   nexora.gameplay.admin:
+    default: op
+  nexora.staff.mute:
+    default: op
+  nexora.staff.kick:
+    default: op
+  nexora.staff.ban.temp:
+    default: op
+  nexora.staff.reports:
+    default: op
+  nexora.staff.manage:
     default: op

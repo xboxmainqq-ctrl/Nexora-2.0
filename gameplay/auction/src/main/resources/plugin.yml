@@ -1,0 +1,18 @@
+name: NEXORA_Auction
+main: ru.nexora.gameplay.auction.AuctionPlugin
+version: "0.5.0"
+api: ["1.0.0"]
+depend: [NEXORA, NEXORA_UI, NEXORA_PvP]
+author: NEXORA
+commands:
+  ah:
+    description: Аукцион игроков и почта предметов
+    usage: /ah [list|sell|buy|mine|cancel|mail|claim]
+    aliases: [auction, market]
+  ahadmin:
+    description: Журнал спорных операций аукциона
+    usage: /ahadmin review
+    permission: nexora.auction.admin
+permissions:
+  nexora.auction.admin:
+    default: op

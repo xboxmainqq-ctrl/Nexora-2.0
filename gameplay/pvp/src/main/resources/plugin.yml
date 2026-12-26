@@ -1,6 +1,6 @@
 name: NEXORA_PvP
 main: ru.nexora.gameplay.pvp.PvpPlugin
-version: "0.3.0"
+version: "0.5.0"
 api: ["1.0.0"]
 depend: [NEXORA]
 author: NEXORA

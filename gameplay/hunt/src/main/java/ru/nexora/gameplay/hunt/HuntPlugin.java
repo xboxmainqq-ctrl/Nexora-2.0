@@ -31,7 +31,8 @@ public final class HuntPlugin extends PluginBase implements Listener {
         foundation=(NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");
         ui=(ChestUI)getServer().getPluginManager().getPlugin("NEXORA_UI");
         saveDefaultConfig();
-        excluded=Set.copyOf(getConfig().getStringList("excluded-worlds"));
+        var exclusions=new HashSet<>(getConfig().getStringList("excluded-worlds"));
+        exclusions.addAll(Set.of("nexora_dungeon","nexora_event_arena"));excluded=Set.copyOf(exclusions);
         eliteChance=Math.clamp(getConfig().getInt("elite-chance-percent",4),0,10);
         try{
             repo=new HuntRepository(foundation.gameplayDatabase());

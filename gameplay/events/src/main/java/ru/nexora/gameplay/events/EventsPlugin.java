@@ -50,11 +50,11 @@ public final class EventsPlugin extends PluginBase implements Listener {
  private void point(Player p){scores.compute(p.getUniqueId(),(id,old)->new Score(p.getName(),old==null?1:old.points()+1));}
  @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
  public void crop(BlockBreakEvent e){
-  if(mode.equals("farm")&&System.currentTimeMillis()<end&&e.getPlayer().isSurvival()&&!e.getInstaBreak()&&e.getBlock().getDamage()==7&&e.getBlock() instanceof BlockCrops&&e.getDrops().length>0)point(e.getPlayer());
+  if(!Set.of("nexora_dungeon","nexora_event_arena").contains(e.getPlayer().getLevel().getFolderName())&&mode.equals("farm")&&System.currentTimeMillis()<end&&e.getPlayer().isSurvival()&&!e.getInstaBreak()&&e.getBlock().getDamage()==7&&e.getBlock() instanceof BlockCrops&&e.getDrops().length>0)point(e.getPlayer());
  }
  @EventHandler(priority=EventPriority.MONITOR)
  public void death(PlayerDeathEvent e){
-  if(!mode.equals("pvp")||System.currentTimeMillis()>=end||!(e.getEntity().getLastDamageCause() instanceof EntityDamageByEntityEvent damage))return;
+  if(Set.of("nexora_dungeon","nexora_event_arena").contains(e.getEntity().getLevel().getFolderName())||!mode.equals("pvp")||System.currentTimeMillis()>=end||!(e.getEntity().getLastDamageCause() instanceof EntityDamageByEntityEvent damage))return;
   Entity d=damage.getDamager();Player killer=d instanceof Player p?p:d instanceof EntityProjectile shot&&shot.shootingEntity instanceof Player p?p:null;
   Player victim=e.getEntity();if(killer==null||!killer.isSurvival()||!victim.isSurvival()||killer==victim)return;
   if(opponents.computeIfAbsent(killer.getUniqueId(),u->new HashSet<>()).add(victim.getUniqueId()))point(killer);

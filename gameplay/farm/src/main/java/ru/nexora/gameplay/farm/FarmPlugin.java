@@ -33,6 +33,7 @@ public final class FarmPlugin extends PluginBase implements Listener {
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void harvest(BlockBreakEvent e){
         Player p=e.getPlayer();Block b=e.getBlock();
+        if(Set.of("nexora_dungeon","nexora_event_arena").contains(p.getLevel().getFolderName()))return;
         if(!active||!p.isSurvival()||e.getInstaBreak()||b.getDamage()!=7||e.getDrops().length==0)return;
         int reward=b instanceof BlockWheat?wheat:b instanceof BlockCarrot?carrot:b instanceof BlockPotato?potato:b instanceof BlockBeetroot?beetroot:0;
         if(reward>0){pending.merge(p.getUniqueId(),(long)reward,(a,c)->Math.min(10000,a+c));goalsPending.merge(p.getUniqueId(),1,(a,c)->Math.min(10000,a+c));}

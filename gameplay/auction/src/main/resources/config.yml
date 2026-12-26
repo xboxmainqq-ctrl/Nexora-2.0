@@ -1,0 +1,8 @@
+# Комиссия применяется при покупке; цена в объявлении — вся стопка.
+tax-percent: 5
+# Часы до автоматического возврата непроданной стопки в почту продавца.
+listing-hours: 48
+max-listings-per-player: 10
+max-open-listings: 1000
+max-pending-per-player: 30
+max-price: 10000000

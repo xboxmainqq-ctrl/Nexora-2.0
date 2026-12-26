@@ -1,3 +1,6 @@
+# NEXORA 0.5: дополнительные товары включаются без перезаписи прежних цен.
+expanded-catalog: true
+disabled-products: []
 # Цена за 1 предмет; цена выкупа всегда ниже продажи.
 items:
   cobble: {id: 4, name: "Булыжник", buy: 3, sell: 1}

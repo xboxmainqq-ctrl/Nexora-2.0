@@ -174,6 +174,9 @@ public final class ServerCommandService implements Listener {
 
     private boolean feed(CommandSender sender, String[] args) {
         if (sender instanceof Player player && args.length == 0 && player.hasPermission("nexora.perk.feed")) {
+            if(!player.isSurvival()||java.util.Set.of("nexora_dungeon","nexora_event_arena").contains(player.getLevel().getFolderName())){
+                player.sendMessage(PREFIX+"§cПитание недоступно в испытании или вне выживания.");return true;
+            }
             long now = System.currentTimeMillis();
             long ready = lastPerkFeed.getOrDefault(player.getUniqueId(), 0L);
             if (now < ready) {

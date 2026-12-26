@@ -5,3 +5,5 @@ excluded-worlds:
   - nexora_hub
   - spawn
   - hub
+  - nexora_dungeon
+  - nexora_event_arena

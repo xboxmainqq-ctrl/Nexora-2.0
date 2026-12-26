@@ -4,11 +4,11 @@ from PIL import Image,ImageDraw,ImageFont
 import sys
 src,out=Path(sys.argv[1]),Path(sys.argv[2])
 rows=[line.split('\t') for line in (src/'manifest.tsv').read_text().splitlines()]
-W,H=1640,820
+W,H=1640,200+((len(rows)+6)//7)*310
 im=Image.new('RGB',(W,H),(16,19,32));d=ImageDraw.Draw(im)
 normal='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';bold='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 def f(s,b=False):return ImageFont.truetype(bold if b else normal,s)
-d.text((50,39),"NEXORA   /   14 NPC",font=f(48,True),fill=(219,185,253))
+d.text((50,39),f"NEXORA   /   {len(rows)} NPC",font=f(48,True),fill=(219,185,253))
 d.text((51,100),"Оригинальные скины плагина · вид спереди из точных текстур · не скриншот игры",font=f(21),fill=(178,196,219))
 for i,(id,title,action) in enumerate(rows):
     x=40+(i%7)*224;y=165+(i//7)*310
@@ -24,5 +24,5 @@ for i,(id,title,action) in enumerate(rows):
     while d.textlength(title,font=f(size,True))>192 and size>11:size-=1
     d.text((x+105,y+228),title,font=f(size,True),fill=(223,230,245),anchor='mm')
     d.text((x+105,y+256),action,font=f(17),fill=(109,212,227),anchor='mm')
-d.text((45,790),"NPC появляются в уже готовой цитадели: без перестройки мира, без изменения базы игроков.",font=f(18),fill=(151,164,188))
+d.text((45,H-35),"NPC появляются в уже готовой цитадели: без перестройки мира, без изменения базы игроков.",font=f(18),fill=(151,164,188))
 im.save(out,optimize=True)

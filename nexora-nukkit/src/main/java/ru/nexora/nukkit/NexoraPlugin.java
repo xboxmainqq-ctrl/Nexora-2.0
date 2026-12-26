@@ -83,7 +83,7 @@ public final class NexoraPlugin extends PluginBase {
             getServer().getScheduler().scheduleRepeatingTask(this, () -> {
                 for (Player online : getServer().getOnlinePlayers().values()) refreshPlayerHud(online);
             }, 200);
-            getLogger().info("NEXORA Foundation 0.4 enabled on Nukkit-MOT.");
+            getLogger().info("NEXORA Foundation 0.5 enabled on Nukkit-MOT.");
         } catch (Exception exception) {
             acceptingAsyncCallbacks = false;
             getLogger().error("NEXORA failed to initialize; disabling plugin: " + exception);
@@ -163,6 +163,12 @@ public final class NexoraPlugin extends PluginBase {
         if (!acceptingAsyncCallbacks || playerModule == null)
             return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("Foundation disabled"));
         return playerModule.repository().find(id);
+    }
+    public java.util.concurrent.CompletableFuture<java.util.List<ru.nexora.players.storage.PlayerRepository.TopEntry>> gameplayTop(
+            ru.nexora.players.storage.PlayerRepository.TopMetric metric,int limit) {
+        if (!acceptingAsyncCallbacks || playerModule == null)
+            return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("Foundation disabled"));
+        return playerModule.repository().top(metric,limit);
     }
     public ru.nexora.api.database.DatabaseService gameplayDatabase() {
         if (!acceptingAsyncCallbacks || database == null) throw new IllegalStateException("Foundation disabled");

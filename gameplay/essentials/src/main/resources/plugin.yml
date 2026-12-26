@@ -1,6 +1,6 @@
 name: NEXORA_Essentials
 main: ru.nexora.gameplay.essentials.EssentialsPlugin
-version: "0.3.0"
+version: "0.5.0"
 api: ["1.0.0"]
 depend: [NEXORA, NEXORA_UI, NEXORA_PvP]
 commands:
@@ -43,6 +43,22 @@ commands:
   report:
     description: Жалоба администрации
     usage: /report <ник> <причина>
+  perks:
+    description: Доступные способности привилегий
+    usage: /perks
+  repair:
+    description: Ремонт повреждённого предмета в руке
+    usage: /repair
+    permission: nexora.perk.repair
+  workbench:
+    description: Переносной верстак
+    usage: /workbench
+    aliases: [wb]
+    permission: nexora.perk.workbench
+  anvil:
+    description: Переносная наковальня
+    usage: /anvil
+    permission: nexora.perk.anvil
   ec:
     description: Личный эндер-сундук
     usage: /ec
@@ -54,4 +70,10 @@ permissions:
   nexora.perk.hat:
     default: op
   nexora.perk.enderchest:
+    default: op
+  nexora.perk.repair:
+    default: op
+  nexora.perk.workbench:
+    default: op
+  nexora.perk.anvil:
     default: op

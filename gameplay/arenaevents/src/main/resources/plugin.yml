@@ -1,0 +1,20 @@
+name: NEXORA_ArenaEvents
+main: ru.nexora.gameplay.arenaevents.ArenaEventsPlugin
+version: 0.5.0
+api: ["1.0.0"]
+author: NEXORA
+depend: [NEXORA, NEXORA_PvP, NEXORA_UI]
+commands:
+  arenaevent:
+    description: "Физические ивенты NEXORA"
+    usage: /arenaevent [join|leave]
+    permission: nexora.arenaevent.play
+  arenaeventadmin:
+    description: "Управление ареной событий"
+    usage: /arenaeventadmin status|capture|mystic|stop|build CONFIRM|check
+    permission: nexora.arenaevent.admin
+permissions:
+  nexora.arenaevent.play:
+    default: true
+  nexora.arenaevent.admin:
+    default: op

@@ -4,4 +4,10 @@ spawn-radius: 48
 # Пустое значение: используется главный мир сервера.
 spawn-world: ""
 # Центр — стандартная точка спавна выбранного мира.
-blocked-commands: [spawn, hub, nexhub, home, sethome, rtp, warp, warps, tpa, tpaccept, tp, teleport, back, fly, heal, feed]
+blocked-commands: [spawn, hub, nexhub, home, homes, sethome, rtp, warp, warps, tpa, tpaccept, tp, teleport, back, fly, heal, feed, ec, enderchest, repair, workbench, wb, anvil, perks, kit, kits, ah, auction, market, dungeon, dungeons, crypt, arenaevent]
+# При выходе в бою остаток таймера возобновляется при возвращении, без потери вещей/денег.
+combat-logout-enabled: true
+combat-logout-retention-hours: 24
+# Только редкая диагностическая запись в журнал, без автоматических наказаний.
+reach-watch-enabled: true
+reach-watch-distance: 8.0

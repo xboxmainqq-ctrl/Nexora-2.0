@@ -18,6 +18,20 @@ public final class TradePlugin extends PluginBase implements Listener {
     private record Product(String key,int id,String name,int buy,int sell){}
     private ChestUI ui;
     private final Map<String,Product> products=new LinkedHashMap<>();
+    // Fallback additions for upgraded installations. Existing configured prices always win.
+    private static final List<Product> EXPANDED=List.of(
+        new Product("stone",1,"Камень",4,1),new Product("sand",12,"Песок",4,1),
+        new Product("gravel",13,"Гравий",4,1),new Product("glass",20,"Стекло",7,2),
+        new Product("obsidian",49,"Обсидиан",55,18),new Product("coal",263,"Уголь",16,5),
+        new Product("redstone",331,"Редстоун",10,3),new Product("emerald",388,"Изумруд",90,30),
+        new Product("quartz",406,"Кварц",14,4),new Product("string",287,"Нить",8,2),
+        new Product("bone",352,"Кость",8,2),new Product("gunpowder",289,"Порох",18,6),
+        new Product("leather",334,"Кожа",18,5),new Product("sugarcane",338,"Тростник",6,1),
+        new Product("paper",339,"Бумага",8,2),new Product("arrow",262,"Стрела",7,1),
+        new Product("steak",364,"Стейк",20,5),new Product("melon",360,"Ломтик арбуза",4,1),
+        new Product("pumpkin",86,"Тыква",14,4),new Product("snow",332,"Снежок",3,1),
+        new Product("clay",337,"Глина",9,2),new Product("slimeball",341,"Сгусток слизи",22,7)
+    );
     
     private final Set<UUID> busy=new HashSet<>();
     private final Properties pending=new Properties();private Path journal;
@@ -31,6 +45,10 @@ public final class TradePlugin extends PluginBase implements Listener {
             if(id>0&&sell>0&&buy>sell&&buy<=100000&&Item.get(id).getId()==id)
                 products.put(key,new Product(key,id,getConfig().getString(path+"name",key),buy,sell));
         }
+        if(getConfig().getBoolean("expanded-catalog",true))for(Product product:EXPANDED)
+            if(!getConfig().getSection("items").getKeys(false).contains(product.key())&&Item.get(product.id()).getId()==product.id()&&!Item.get(product.id()).isNull())
+                products.putIfAbsent(product.key(),product);
+        getConfig().getStringList("disabled-products").forEach(products::remove);
         active=true;getServer().getPluginManager().registerEvents(this,this);
         getLogger().info("NEXORA Trade ready: "+products.size()+" products; pending review: "+pending.size());
     }
@@ -56,27 +74,32 @@ public final class TradePlugin extends PluginBase implements Listener {
         try{trade(p,buy,products.get(a[0].toLowerCase(Locale.ROOT)),Integer.parseInt(a[1]));}
         catch(NumberFormatException e){p.sendMessage("§cВведите количество от 1 до 64.");}return true;
     }
-    private void show(Player p,boolean buy){
-        List<ChestUI.Button> buttons=new ArrayList<>();int slot=10;
-        for(Product a:products.values()){
-            if(slot%9==8)slot+=2;
-            if(slot>=44)break;
-            buttons.add(new ChestUI.Button(slot++,a.id(),"§f"+a.name(),q->quantity(q,buy,a),"§6"+(buy?a.buy():a.sell())+" монет за шт.", "§7Выбрать количество"));
+    private void show(Player p,boolean buy){show(p,buy,0);}
+    private void show(Player p,boolean buy,int requestedPage){
+        List<Product> all=new ArrayList<>(products.values());
+        int maxPage=Math.max(0,(all.size()-1)/28),page=Math.clamp(requestedPage,0,maxPage);
+        List<ChestUI.Button> buttons=new ArrayList<>();
+        buttons.add(new ChestUI.Button(4,339,"§dСтраница "+(page+1)+"/"+(maxPage+1),null,"§7Товаров: "+all.size()));
+        for(int i=page*28;i<Math.min(all.size(),(page+1)*28);i++){
+            int index=i-page*28,slot=10+(index/7)*9+(index%7);Product a=all.get(i);
+            buttons.add(new ChestUI.Button(slot,a.id(),"§f"+a.name(),q->quantity(q,buy,a,page),"§6"+(buy?a.buy():a.sell())+" монет за шт.", "§7Выбрать количество"));
         }
+        if(page>0)buttons.add(new ChestUI.Button(47,262,"§7Предыдущая",q->show(q,buy,page-1)));
+        if(page<maxPage)buttons.add(new ChestUI.Button(51,262,"§aСледующая",q->show(q,buy,page+1)));
         buttons.add(new ChestUI.Button(45,262,"§7Назад",q->getServer().dispatchCommand(q,"menu")));
         ui.open(p,buy?"§5✦ NEXORA • МАГАЗИН":"§6✦ NEXORA • СКУПЩИК",buttons);
     }
-    private void quantity(Player p,boolean buy,Product product){
+    private void quantity(Player p,boolean buy,Product product,int page){
         List<ChestUI.Button> buttons=new ArrayList<>();
         buttons.add(new ChestUI.Button(13,product.id(),"§d"+product.name(),null,buy?"§7Покупка":"§7Продажа"));
         int[] counts={1,16,32,64};
         for(int i=0;i<counts.length;i++){int count=counts[i];
             buttons.add(new ChestUI.Button(20+i,product.id(),"§f×"+count,q->trade(q,buy,product,count),"§6"+((long)count*(buy?product.buy():product.sell()))+" монет",buy?"§7Нажмите, чтобы купить":"§7Нажмите, чтобы продать"));
         }
-        buttons.add(new ChestUI.Button(45,262,"§7К товарам",q->show(q,buy)));
+        buttons.add(new ChestUI.Button(45,262,"§7К товарам",q->show(q,buy,page)));
         ui.open(p,buy?"ПОКУПКА":"ПРОДАЖА",buttons);
     }
-    private boolean allowed(Player p){return p!=null&&p.isOnline()&&p.isSurvival()&&!pvp.inCombat(p);}
+    private boolean allowed(Player p){return p!=null&&p.isOnline()&&p.isSurvival()&&!pvp.inCombat(p)&&!Set.of("nexora_dungeon","nexora_event_arena").contains(p.getLevel().getFolderName());}
     private int count(Player p,Product product){
         int n=0;for(int slot=0;slot<36;slot++){Item i=p.getInventory().getItem(slot);if(i.getId()==product.id()&&i.getDamage()==0&&!i.hasCompoundTag())n+=i.getCount();}return n;
     }

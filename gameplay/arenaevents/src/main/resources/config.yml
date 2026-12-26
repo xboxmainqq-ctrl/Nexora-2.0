@@ -1,0 +1,10 @@
+auto-start: true
+first-delay-minutes: 10
+interval-minutes: 45
+registration-seconds: 30
+round-seconds: 120
+capture-seconds: 20
+min-players: 2
+mystic-min-players: 1
+max-players: 24
+wins-per-day: 3

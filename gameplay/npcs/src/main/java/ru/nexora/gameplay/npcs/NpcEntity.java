@@ -29,7 +29,7 @@ public final class NpcEntity extends EntityHuman implements EntityInteractable {
             case "hunt" -> 267; case "shop" -> 388; case "sell" -> 266;
             case "quests" -> 340; case "daily" -> 347; case "farm" -> 296;
             case "cases" -> 130; case "donate" -> 264; case "kits", "gift" -> 54;
-            case "menu" -> 399; case "random" -> 368; default -> 345;
+            case "auction" -> 388; case "dungeon" -> 276; case "arena" -> 399; case "menu" -> 399; case "random" -> 368; default -> 345;
         };
         getInventory().setItemInHand(Item.get(prop));
     }

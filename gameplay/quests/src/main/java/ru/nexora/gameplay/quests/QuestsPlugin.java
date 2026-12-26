@@ -39,6 +39,7 @@ public final class QuestsPlugin extends PluginBase implements Listener {
         ui=(ChestUI)getServer().getPluginManager().getPlugin("NEXORA_UI");
         saveDefaultConfig();
         excluded=new HashSet<>(getConfig().getStringList("excluded-worlds"));
+        excluded.addAll(Set.of("nexora_dungeon","nexora_event_arena"));
         try{
             repository=new QuestRepository(foundation.gameplayDatabase());
             repository.initialize().get(15,TimeUnit.SECONDS);
