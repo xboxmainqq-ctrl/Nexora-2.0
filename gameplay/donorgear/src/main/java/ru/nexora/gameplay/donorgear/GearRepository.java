@@ -164,32 +164,44 @@ final class GearRepository {
             return new Page(List.copyOf(rows),next,index);
         });
     }
-    /** One persistent timer per player (all talismans) and per transferable signed item. */
+    /** One persistent timer per player (all talismans/heads) and per transferable signed item. */
     CompletableFuture<Activation> activate(UUID holder,UUID serial,String sku){
         GearCatalog.Product product=GearCatalog.product(sku);
-        if(product==null||(product.category()!=GearCatalog.Category.TALISMAN&&product.category()!=GearCatalog.Category.HEAD)||serial==null)return CompletableFuture.completedFuture(new Activation(Result.NOT_FOUND,0,""));
+        if(product==null||(product.category()!=GearCatalog.Category.TALISMAN&&product.category()!=GearCatalog.Category.HEAD)||serial==null)
+            return CompletableFuture.completedFuture(new Activation(Result.NOT_FOUND,0,""));
+        return reserveCooldown(holder,serial,product,product.cooldown(),"");
+    }
+    /** Separate shared cooldown for combat runes. Transfer and relog cannot reset either scope. */
+    CompletableFuture<Activation> triggerRune(UUID holder,UUID serial,String sku){
+        GearCatalog.Product product=GearCatalog.product(sku);
+        if(product==null||product.rune()==null||serial==null)return CompletableFuture.completedFuture(new Activation(Result.NOT_FOUND,0,""));
+        return reserveCooldown(holder,serial,product,product.rune().cooldown(),"R:");
+    }
+    private CompletableFuture<Activation> reserveCooldown(UUID holder,UUID serial,GearCatalog.Product product,int seconds,String prefix){
         return tx(c->{
             if(!profile(c,holder))return new Activation(Result.PROFILE,0,"");
             Order o=order(c,serial);
             if(o==null||!o.sku().equals(product.sku())||o.state()!=State.DELIVERED)return new Activation(Result.STALE,0,"");
             long now=now(),latest=0;
             try(PreparedStatement p=c.prepareStatement("DELETE FROM nx_gear_cooldowns WHERE until_ms<=?")){p.setLong(1,now);p.executeUpdate();}
-            String[] scopes={"P:"+holder,"I:"+serial};
+            String[] scopes={prefix+"P:"+holder,prefix+"I:"+serial};
             try(PreparedStatement p=c.prepareStatement("SELECT until_ms FROM nx_gear_cooldowns WHERE scope=?")){
                 for(String scope:scopes){p.setString(1,scope);try(ResultSet r=p.executeQuery()){if(r.next())latest=Math.max(latest,r.getLong(1));}}
             }
             if(latest>now)return new Activation(Result.WAIT,(latest-now+999)/1000,"");
             String marker=UUID.randomUUID().toString();
             try(PreparedStatement p=c.prepareStatement("INSERT INTO nx_gear_cooldowns(scope,until_ms,token) VALUES (?,?,?)")){
-                for(String scope:scopes){p.setString(1,scope);p.setLong(2,now+product.cooldown()*1000L);p.setString(3,marker);p.executeUpdate();}
+                for(String scope:scopes){p.setString(1,scope);p.setLong(2,now+seconds*1000L);p.setString(3,marker);p.executeUpdate();}
             }
             return new Activation(Result.OK,0,marker);
         });
     }
-    CompletableFuture<Void> releaseActivation(UUID holder,UUID serial,String token){
+    CompletableFuture<Void> releaseActivation(UUID holder,UUID serial,String token){return releaseCooldown(holder,serial,token,"");}
+    CompletableFuture<Void> releaseRune(UUID holder,UUID serial,String token){return releaseCooldown(holder,serial,token,"R:");}
+    private CompletableFuture<Void> releaseCooldown(UUID holder,UUID serial,String token,String prefix){
         return tx(c->{
             try(PreparedStatement p=c.prepareStatement("DELETE FROM nx_gear_cooldowns WHERE scope=? AND token=?")){
-                for(String scope:new String[]{"P:"+holder,"I:"+serial}){p.setString(1,scope);p.setString(2,token);p.executeUpdate();}
+                for(String scope:new String[]{prefix+"P:"+holder,prefix+"I:"+serial}){p.setString(1,scope);p.setString(2,token);p.executeUpdate();}
             }return null;
         });
     }

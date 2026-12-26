@@ -1,6 +1,6 @@
 name: NEXORA_Donate
 main: ru.nexora.gameplay.donate.DonatePlugin
-version: "0.7.0"
+version: "0.8.0"
 api: ["1.0.0"]
 depend: [NEXORA, NEXORA_UI]
 commands:
@@ -9,7 +9,7 @@ commands:
     usage: /donate
   donshop:
     description: Магазин за NXCoins
-    usage: /donshop
+    usage: /donshop [weapon|armor|potion|head|talisman]
   cases:
     description: Кейсы за игровые ключи
     usage: /cases [privilege|money|nxcoins] [confirm]

@@ -105,7 +105,9 @@ public final class DonatePlugin extends PluginBase implements Listener {
    if(target==null||v<=0||v>10000){s.sendMessage("§cИгрок должен быть онлайн, число 1–10000.");return true;}
    final long amount=v;core.gameplay().grant(target.getUniqueId(),a[1].equals("coins")?amount:0,a[1].equals("keys")?amount:0).whenComplete((r,e)->main(()->{s.sendMessage(e==null?"§aНачислено.":"§cОшибка начисления.");if(e==null){target.sendMessage("§aПолучено "+amount+" "+a[1]);getLogger().info("GRANT "+s.getName()+" -> "+target.getName()+" "+a[1]+" "+amount);}}));return true;
   }
-  if(!(s instanceof Player p)){s.sendMessage("Только игрок.");return true;}if(c.getName().equals("daily")){daily(p,a.length==1&&a[0].equalsIgnoreCase("claim"));return true;}if(c.getName().equals("cases")){cases.command(p,a);return true;}wallet(p,c.getName());return true;
+  if(!(s instanceof Player p)){s.sendMessage("Только игрок.");return true;}if(c.getName().equals("daily")){daily(p,a.length==1&&a[0].equalsIgnoreCase("claim"));return true;}if(c.getName().equals("cases")){cases.command(p,a);return true;}
+  if(c.getName().equals("donshop")&&a.length==1&&Set.of("weapon","armor","potion","head","talisman").contains(a[0].toLowerCase(Locale.ROOT))){gear(p,a[0].toLowerCase(Locale.ROOT));return true;}
+  wallet(p,c.getName());return true;
  }
  @Override public void onDisable(){active=false;if(cases!=null)cases.close();}
 }

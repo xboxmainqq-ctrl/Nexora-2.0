@@ -21,12 +21,13 @@ public final class TradePlugin extends PluginBase implements Listener {
     private Map<String,Product> products=Map.of();
     private final Set<UUID> busy=new HashSet<>();
     private final Map<UUID,Quote> quotes=new HashMap<>();
+    private final TradeNavigation navigation=new TradeNavigation();
     private final Properties pending=new Properties();private Path journal;
     private record Quote(String id,boolean buying,List<Line> lines,long total,boolean bulk,Category category,String request,long expires){
         int count(){return lines.stream().mapToInt(Line::quantity).sum();}
     }
     private static final String PREFIX="§5§lNEXORA §r§8» §r";
-    private static final int PAGE=28;
+    private static final int PAGE=TradeNavigation.GUI_PAGE;
     @Override public void onEnable(){
         core=(NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");
         pvp=(PvpPlugin)getServer().getPluginManager().getPlugin("NEXORA_PvP");
@@ -40,7 +41,7 @@ public final class TradePlugin extends PluginBase implements Listener {
         active=true;getServer().getPluginManager().registerEvents(this,this);
         getServer().getScheduler().scheduleRepeatingTask(this,()->quotes.values().removeIf(q->q.expires<System.currentTimeMillis()),100);
         int buy=(int)products.values().stream().filter(p->p.buy()>0).count(),sell=(int)products.values().stream().filter(p->p.sell()>0).count();
-        getLogger().info("NEXORA Trade 0.7 ready: "+products.size()+" products, "+buy+" buy, "+sell+" sell; pending review: "+pending.size());
+        getLogger().info("NEXORA Trade 0.8 ready: "+products.size()+" products, "+buy+" buy, "+sell+" sell; pending review: "+pending.size());
     }
     private void msg(Player p,String s){p.sendMessage(PREFIX+s);}
     private boolean journal(String key,String value){
@@ -77,7 +78,7 @@ public final class TradePlugin extends PluginBase implements Listener {
         int index=0;
         for(Category category:Category.values()){
             int n=available(p,buy,category).size();if(n==0)continue;
-            buttons.add(new ChestUI.Button(slots[index++],category.icon,"§d"+category.title,r->catalog(r,buy,category,0),"§7Товаров: §f"+n,buy?"§7Купить ресурсы":"§7Сдать ресурсы"));
+            buttons.add(new ChestUI.Button(slots[index++],category.icon,"§d"+category.title,r->catalog(r,buy,category,0),"§7Товаров: §f"+n,buy?"§7Купить ресурсы":"§7Сдать ресурсы","§8Текст: /"+command(buy)+" "+TradeNavigation.id(category)));
         }
         buttons.add(new ChestUI.Button(4,buy?388:266,buy?"§dМагазин NEXORA":"§6Скупщик NEXORA",null,"§7Выбирай категорию","§7Всего: §f"+available(p,buy,null).size()));
         buttons.add(new ChestUI.Button(45,262,buy?"§6К скупщику":"§dВ магазин",r->categories(r,!buy)));
@@ -85,12 +86,14 @@ public final class TradePlugin extends PluginBase implements Listener {
             buttons.add(new ChestUI.Button(38,54,"§aПродать всё",r->bulk(r,null,true),"§7Только подходящие обычные предметы","§7С точным подтверждением суммы"));
             buttons.add(new ChestUI.Button(42,340,"§bПрофиль поставщика",r->stats(r,false),"§7Сданные предметы, звание, заработок"));
         }else buttons.add(new ChestUI.Button(38,345,"§7Поиск и ID",r->list(r,true,null,0),"§7/shop find <название или ID>"));
+        p.sendMessage("§7Если сундук не реагирует: §f/"+command(buy)+" categories §7или §f/"+command(buy)+" blocks");
         ui.open(p,buy?"§5✦ NEXORA • МАГАЗИН":"§6✦ NEXORA • СКУПЩИК",buttons);
     }
     private void catalog(Player p,boolean buy,Category category,int requested){
-        List<Product> list=new ArrayList<>(available(p,buy,category));int max=Math.max(0,(list.size()-1)/PAGE),page=Math.clamp(requested,0,max);
+        List<Product> list=new ArrayList<>(available(p,buy,category));int max=TradeNavigation.maxPage(list.size(),PAGE),page=TradeNavigation.clamp(requested,list.size(),PAGE);
+        navigation.rememberGui(p.getUniqueId(),buy,category,page,list.size());
         List<ChestUI.Button> b=new ArrayList<>();
-        b.add(new ChestUI.Button(4,category.icon,"§d"+category.title+" §f"+(page+1)+"/"+(max+1),null,"§7Товаров: "+list.size()));
+        b.add(new ChestUI.Button(4,category.icon,"§d"+category.title+" §f"+(page+1)+"/"+(max+1),null,"§7Товаров: "+list.size(),"§8Текст: /"+command(buy)+" "+TradeNavigation.id(category)));
         for(int i=page*PAGE;i<Math.min(list.size(),(page+1)*PAGE);i++){
             int index=i-page*PAGE,slot=10+index/7*9+index%7;Product item=list.get(i);
             b.add(new ChestUI.Button(slot,item.item(1),"§f"+item.name(),q->quantity(q,buy,item,category,page),
@@ -105,7 +108,7 @@ public final class TradePlugin extends PluginBase implements Listener {
     }
     private void quantity(Player p,boolean buy,Product product,Category category,int page){
         List<ChestUI.Button> b=new ArrayList<>();int stock=count(p,product);
-        b.add(new ChestUI.Button(13,product.item(1),"§d"+product.name(),null,"§6"+(buy?product.buy():product.sell())+" монет за шт.","§7В инвентаре: "+stock));
+        b.add(new ChestUI.Button(13,product.item(1),"§d"+product.name(),null,"§6"+(buy?product.buy():product.sell())+" монет за шт.","§7В инвентаре: "+stock,"§8Текст: /"+command(buy)+" item "+product.key()));
         int[] numbers=buy&&product.template().getMaxStackSize()==1?new int[]{1,2,4,8,16}:new int[]{1,8,16,32,64};
         for(int i=0;i<numbers.length;i++){
             int n=numbers[i];boolean valid=buy||stock>=n;
@@ -253,13 +256,46 @@ public final class TradePlugin extends PluginBase implements Listener {
             ui.open(q,"§6ПРОФИЛЬ ПОСТАВЩИКА",b);
         }));
     }
-    private void list(Player p,boolean buy,Category category,int page){
-        if(category==null){msg(p,"§7Категории (введи /"+(buy?"shop":"sell")+" list <ID>):");
-            for(Category c:Category.values()){int n=available(p,buy,c).size();if(n>0)p.sendMessage("§d"+c.name().toLowerCase(Locale.ROOT)+" §f"+c.title+" §7("+n+")");}return;}
-        List<Product> matches=new ArrayList<>(available(p,buy,category));int max=Math.max(0,(matches.size()-1)/16);page=Math.clamp(page,0,max);
-        msg(p,"§d"+category.title+" §7"+(page+1)+"/"+(max+1));
-        for(Product a:matches.subList(page*16,Math.min(matches.size(),(page+1)*16)))p.sendMessage("§b"+a.key()+" §f"+a.name()+" §6"+(buy?a.buy():a.sell())+" монет/шт.");
-        p.sendMessage("§7/"+(buy?"shop":"sell")+" <ID> <количество> [confirm]");
+    private static String command(boolean buying){return buying?"shop":"buyer";}
+    private void list(Player p,boolean buy,Category category,int requested){
+        String cmd=command(buy);
+        if(category==null){
+            msg(p,"§7Категории (введи §f/"+cmd+" <ID>§7):");
+            for(Category c:Category.values()){int n=available(p,buy,c).size();if(n>0)p.sendMessage("§d"+TradeNavigation.id(c)+" §f"+c.title+" §7("+n+")");}
+            p.sendMessage("§7Пример: §f/"+cmd+" blocks §7или §f/"+cmd+" blocks page 2");
+            return;
+        }
+        List<Product> matches=new ArrayList<>(available(p,buy,category));
+        TradeNavigation.Browse browse=navigation.remember(p.getUniqueId(),buy,category,requested,matches.size());
+        int page=browse.page(),max=TradeNavigation.maxPage(matches.size(),TradeNavigation.TEXT_PAGE);
+        msg(p,"§d"+category.title+" §7"+(page+1)+"/"+(max+1)+" §8| §7Товаров: "+matches.size());
+        int start=page*TradeNavigation.TEXT_PAGE;
+        for(Product a:matches.subList(start,Math.min(matches.size(),start+TradeNavigation.TEXT_PAGE)))p.sendMessage("§b"+a.key()+" §f"+a.name()+" §6"+(buy?a.buy():a.sell())+" монет/шт.");
+        if(matches.isEmpty())p.sendMessage("§7В этом разделе нет доступных товаров.");
+        String previous=page>0?"§f/"+cmd+" prev §7←  ":"";
+        String next=page<max?"§f/"+cmd+" next §7→":"";
+        if(!previous.isEmpty()||!next.isEmpty())p.sendMessage(previous+next);
+        p.sendMessage("§7Количество: §f/"+cmd+" item <ID> §8| §7Категории: §f/"+cmd+" categories");
+    }
+    private void adjacent(Player p,boolean buy,int direction){
+        TradeNavigation.Browse browse=navigation.current(p.getUniqueId(),buy);
+        if(browse==null){list(p,buy,null,0);return;}
+        int page=navigation.adjacent(browse,direction,available(p,buy,browse.category()).size());
+        list(p,buy,browse.category(),page);
+    }
+    private void detail(Player p,boolean buy,String key,boolean gui){
+        Product product=products.get(key.toLowerCase(Locale.ROOT));String cmd=command(buy);
+        if(product==null||!product.available(buy)||!product.supports(p.protocol)){
+            msg(p,"§cЭтот товар недоступен. §7/"+cmd+" find <название>");return;
+        }
+        if(gui){quantity(p,buy,product,product.category(),0);return;}
+        int stock=count(p,product);
+        msg(p,"§f"+product.name()+" §8("+product.key()+") §6"+(buy?product.buy():product.sell())+" монет/шт.");
+        p.sendMessage("§7В инвентаре подходящих: §f"+stock);
+        p.sendMessage("§7Выбери количество: §f/"+cmd+" "+product.key()+" "+(buy?"1–64":"1–"+MAX_QUANTITY));
+        if(!buy)p.sendMessage("§7Сдать весь этот товар: §f/"+cmd+" "+product.key()+" all");
+        p.sendMessage("§7Сначала расчёт, затем повтори ту же команду с §fconfirm§7. Деньги и вещи не меняются без подтверждения.");
+        p.sendMessage("§7Назад в раздел: §f/"+cmd+" "+TradeNavigation.id(product.category()));
     }
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
         if(command.getName().equals("tradeadmin")){
@@ -267,7 +303,7 @@ public final class TradePlugin extends PluginBase implements Listener {
             if(args.length==1&&args[0].equalsIgnoreCase("status")){
                 int proto=cn.nukkit.network.protocol.ProtocolInfo.v1_26_60;
                 long supported=products.values().stream().filter(x->x.supports(proto)).count();
-                sender.sendMessage("NEXORA Trade 0.7: каталог "+products.size()+", Bedrock 1.26.60: "+supported+", на проверке: "+pending.size());
+                sender.sendMessage("NEXORA Trade 0.8: каталог "+products.size()+", Bedrock 1.26.60: "+supported+", на проверке: "+pending.size());
                 for(Category cat:Category.values()){
                     long b=products.values().stream().filter(x->x.category()==cat&&x.buy()>0&&x.supports(proto)).count();
                     long s=products.values().stream().filter(x->x.category()==cat&&x.sell()>0&&x.supports(proto)).count();
@@ -283,10 +319,24 @@ public final class TradePlugin extends PluginBase implements Listener {
         if(args.length==0){categories(p,buy);return true;}
         String head=args[0].toLowerCase(Locale.ROOT);
         if(head.equals("stats")&&!buy){stats(p,true);return true;}
-        if(head.equals("list")){
-            int page=0;try{if(args.length>=3)page=Integer.parseInt(args[2])-1;}catch(NumberFormatException ignored){}
-            list(p,buy,args.length>=2?Category.parse(args[1],null):null,page);return true;
+        if(Set.of("categories","text","категории").contains(head)&&args.length==1){list(p,buy,null,0);return true;}
+        if(Set.of("next","prev","previous","далее","назад").contains(head)&&args.length==1){
+            adjacent(p,buy,head.equals("next")||head.equals("далее")?1:-1);return true;
         }
+        if(head.equals("list")){
+            if(args.length==1){list(p,buy,null,0);return true;}
+            Category c=TradeNavigation.category(args[1]);Integer page=TradeNavigation.page(args.length==3?args[2]:null);
+            if(args.length>3||c==null||page==null){msg(p,"§7/"+command(buy)+" list <категория> [страница]");if(c==null)list(p,buy,null,0);return true;}
+            list(p,buy,c,page);return true;
+        }
+        if(head.equals("gui")){
+            if(args.length==1){categories(p,buy);return true;}
+            if(args.length==3&&args[1].equalsIgnoreCase("item")){detail(p,buy,args[2],true);return true;}
+            Category c=TradeNavigation.category(args[1]);Integer page=TradeNavigation.page(args.length==3?args[2]:null);
+            if(args.length>3||c==null||page==null){msg(p,"§7/"+command(buy)+" gui <категория> [страница]");return true;}
+            catalog(p,buy,c,page);return true;
+        }
+        if(Set.of("item","quantity","товар").contains(head)&&args.length==2){detail(p,buy,args[1],false);return true;}
         if(head.equals("find")&&args.length>=2){
             String term=String.join(" ",Arrays.copyOfRange(args,1,args.length)).toLowerCase(Locale.ROOT);
             List<Product> found=available(p,buy,null).stream().filter(x->x.key().contains(term)||x.name().toLowerCase(Locale.ROOT).contains(term)).limit(20).toList();
@@ -304,12 +354,19 @@ public final class TradePlugin extends PluginBase implements Listener {
             execute(p,q);return true;
         }
         if(!buy&&head.equals("all")){
-            Category category=args.length==2?Category.parse(args[1],null):null;
+            Category category=args.length==2?TradeNavigation.category(args[1]):null;
             if(args.length>2||args.length==2&&category==null){msg(p,"§7/sell all [категория]");return true;}
             bulk(p,category,false);return true;
         }
+        TradeNavigation.Route browse=TradeNavigation.direct(args,products.keySet());
+        if(browse!=null){
+            if(!browse.valid())msg(p,"§7/"+command(buy)+" "+TradeNavigation.id(browse.category())+" page <номер>");
+            else list(p,buy,browse.category(),browse.page());
+            return true;
+        }
         Product product=products.get(head);
-        if(args.length!=2||product==null){msg(p,"§7/"+(buy?"shop":"sell")+" list — список категорий; /"+(buy?"shop":"sell")+" find <название>");return true;}
+        if(args.length==1&&product!=null){detail(p,buy,head,false);return true;}
+        if(args.length!=2||product==null){msg(p,"§7/"+command(buy)+" categories — список категорий; /"+command(buy)+" find <название>");return true;}
         try{
             int qty=!buy&&args[1].equalsIgnoreCase("all")?count(p,product):Integer.parseInt(args[1]);
             String normalized=head+" "+(!buy&&args[1].equalsIgnoreCase("all")?"all":qty);
@@ -317,7 +374,7 @@ public final class TradePlugin extends PluginBase implements Listener {
         }catch(NumberFormatException e){msg(p,"§cВведите количество или all для продажи.");}
         return true;
     }
-    @EventHandler public void quit(PlayerQuitEvent e){quotes.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void quit(PlayerQuitEvent e){UUID id=e.getPlayer().getUniqueId();quotes.remove(id);navigation.clear(id);}
     private void main(Runnable r){if(active)try{getServer().getScheduler().scheduleTask(this,r);}catch(RuntimeException ignored){}}
-    @Override public void onDisable(){active=false;quotes.clear();}
+    @Override public void onDisable(){active=false;quotes.clear();navigation.clear();}
 }

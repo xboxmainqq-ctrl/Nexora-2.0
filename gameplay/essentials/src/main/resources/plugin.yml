@@ -1,6 +1,6 @@
 name: NEXORA_Essentials
 main: ru.nexora.gameplay.essentials.EssentialsPlugin
-version: "0.5.0"
+version: "0.8.0"
 api: ["1.0.0"]
 depend: [NEXORA, NEXORA_UI, NEXORA_PvP]
 commands:

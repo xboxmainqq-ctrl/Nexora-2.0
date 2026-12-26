@@ -119,6 +119,44 @@ class GearRepositoryTest {
             assertTrue(r.consumeReviews(0).get().isEmpty());
         }
     }
+    @Test void combatRuneCooldownIsDurableAcrossWeaponArmorAndTransfer()throws Exception{
+        Path file=temp.resolve("db");MutableClock clock=new MutableClock();UUID sword,chest;
+        try(var db=new SqliteDatabaseService(file)){
+            var r=setup(db,clock);sword=delivered(r,"sword5");chest=delivered(r,"chest5");
+            UUID talisman=delivered(r,"talisman_wind");
+            var triggered=r.triggerRune(owner,sword,"sword5").get();assertEquals(Result.OK,triggered.result());
+            assertEquals(Result.WAIT,r.triggerRune(owner,chest,"chest5").get().result());
+            assertEquals(Result.WAIT,r.triggerRune(other,sword,"sword5").get().result());
+            assertEquals(Result.OK,r.activate(owner,talisman,"talisman_wind").get().result()); // separate cooldown family
+            r.releaseRune(owner,sword,"bad-token").get();
+            assertEquals(Result.WAIT,r.triggerRune(owner,sword,"sword5").get().result());
+            assertEquals(Result.NOT_FOUND,r.triggerRune(owner,talisman,"talisman_wind").get().result());
+        }
+        try(var db=new SqliteDatabaseService(file)){
+            var r=new GearRepository(db,clock);r.initialize().get();clock.advance(10);
+            assertEquals(8,r.triggerRune(other,sword,"sword5").get().waitSeconds());clock.advance(9);
+            assertEquals(Result.STALE,r.triggerRune(owner,sword,"sword7").get().result());
+            var reserve=r.triggerRune(owner,chest,"chest5").get();assertEquals(Result.OK,reserve.result());
+            r.releaseRune(owner,chest,reserve.token()).get();
+            assertEquals(Result.OK,r.triggerRune(owner,sword,"sword5").get().result());
+        }
+    }
+    @Test void allEighteenRunesHaveBoundedDurationsAndSlotTriggers(){
+        long count=GearCatalog.products().stream().filter(p->p.rune()!=null).count();assertEquals(18,count);
+        for(var product:GearCatalog.products()){
+            var rune=product.rune();
+            if(product.category()==GearCatalog.Category.WEAPON){
+                assertNotNull(rune);assertEquals(GearCatalog.Trigger.ATTACK,rune.trigger());
+            }else if(product.category()==GearCatalog.Category.ARMOR){
+                assertNotNull(rune);assertFalse(rune.target());
+                assertEquals(product.sku().startsWith("helm")?GearCatalog.Trigger.ELEMENT:product.sku().startsWith("chest")?GearCatalog.Trigger.MELEE:
+                    product.sku().startsWith("legs")?GearCatalog.Trigger.PROJECTILE:GearCatalog.Trigger.FALL,rune.trigger());
+            }else assertNull(rune);
+            if(rune!=null){assertTrue(rune.buff().seconds()>=1&&rune.buff().seconds()<=8);assertTrue(rune.cooldown()>=18);assertTrue(rune.buff().seconds()<rune.cooldown());}
+        }
+        assertTrue(GearCatalog.Trigger.ELEMENT.accepts("LAVA"));assertFalse(GearCatalog.Trigger.ELEMENT.accepts("ENTITY_ATTACK"));
+        assertTrue(GearCatalog.Trigger.FALL.accepts("FALL"));assertFalse(GearCatalog.Trigger.FALL.accepts("VOID"));
+    }
     @Test void catalogBoundsAndDamageMath(){
         assertEquals(32,GearCatalog.products().size());
         assertEquals(32,GearCatalog.products().stream().map(GearCatalog.Product::sku).distinct().count());

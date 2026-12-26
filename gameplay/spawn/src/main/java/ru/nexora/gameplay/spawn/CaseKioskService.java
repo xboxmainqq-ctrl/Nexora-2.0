@@ -64,6 +64,7 @@ final class CaseKioskService implements Listener {
         }
     }
     boolean busy(){return applying;}
+    boolean installed(){return ready&&validHub()&&KIOSKS.stream().allMatch(this::liveCase);}
     private long now(){return (System.nanoTime()-origin)/1_000_000L;}
     private boolean validHub(){
         return hub!=null&&hub!=plugin.getServer().getDefaultLevel()&&hub==plugin.getServer().getLevelByName(SpawnPlugin.WORLD)&&
@@ -114,6 +115,14 @@ final class CaseKioskService implements Listener {
     }
     private boolean liveCase(Kiosk k){
         if(!ready||!validHub())return false;
+        // An empty server may unload verified hub chunks between console commands.
+        // Never generate missing chunks: only load known completed case coordinates.
+        for(int x=k.x()-3;x<=k.x()+1;x++)for(int z=k.z()-1;z<=k.z()+1;z++){
+            int cx=x>>4,cz=z>>4;
+            if(hub.getChunkIfLoaded(cx,cz)==null&&!hub.loadChunk(cx,cz,false))return false;
+            BaseFullChunk c=hub.getChunkIfLoaded(cx,cz);
+            if(c==null||!c.isGenerated()||!c.isPopulated())return false;
+        }
         for(Point p:List.of(k.chest(),k.sign())){
             Addition a=layout.at(p);Block b=hub.getBlock(p.x(),p.y(),p.z(),0,false);
             if(b.getId()!=a.material().id()||b.getDamage()!=a.material().data()||!correctTile(a,hub.getBlockEntity(vector(p))))return false;

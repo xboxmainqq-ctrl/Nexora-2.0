@@ -1,16 +1,16 @@
 name: NEXORA_Trade
 main: ru.nexora.gameplay.trade.TradePlugin
-version: "0.7.0"
+version: "0.8.0"
 api: ["1.0.0"]
 depend: [NEXORA, NEXORA_PvP, NEXORA_UI]
 commands:
   shop:
     description: Магазин ресурсов
-    usage: /shop [товар количество [confirm]]
+    usage: /shop [categories|категория|next|prev|товар количество]
   sell:
     description: Скупщик ресурсов
-    usage: /sell [товар количество|all [категория]]
-    aliases: [buyer]
+    usage: /sell [categories|категория|next|prev|товар количество|all]
+    aliases: [buyer, seller]
   tradeadmin:
     description: Проверка незавершённых операций
     usage: /tradeadmin [status]

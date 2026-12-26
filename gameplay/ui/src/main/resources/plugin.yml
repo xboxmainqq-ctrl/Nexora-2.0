@@ -1,12 +1,15 @@
 name: NEXORA_UI
 main: ru.nexora.gameplay.ui.ChestUI
-version: "0.7.0"
+version: "0.8.0"
 api: ["1.0.0"]
 depend: [NEXORA]
 commands:
+  uimode:
+    description: Режим меню — двойной сундук или мобильная форма
+    usage: /uimode [chest|form]
   uiadmin:
     description: Диагностика интерфейсов (консоль)
-    usage: /uiadmin status
+    usage: /uiadmin [status|trace]
   menu:
     description: Главное меню NEXORA
     usage: /menu [economy|adventure|rewards|travel]

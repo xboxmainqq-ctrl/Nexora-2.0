@@ -61,6 +61,14 @@ final class GearItems {
                 if(p.category()==GearCatalog.Category.HEAD)l.add("§7При установке блока магия может исчезнуть.");
             }
         }
+        if(p.rune()!=null){
+            var rune=p.rune();var buff=rune.buff();
+            l.add("§5§l✦ Руна: §d"+rune.name());
+            l.add("§7Условие: "+rune.trigger().label+" (урон ≥1)");
+            l.add("§d"+buff.label()+" • "+buff.seconds()+" сек. "+(rune.target()?"цели":"себе"));
+            l.add("§7Общий откат рун: "+rune.cooldown()+" сек.");
+            l.add("§7Не складывается и не заменяет эффекты.");
+        }
         if(!p.buffs().isEmpty()||p.category()==GearCatalog.Category.WEAPON||p.category()==GearCatalog.Category.ARMOR)
             l.add("§7Доп. эффекты отключены в защищённых зонах.");
         return List.copyOf(l);

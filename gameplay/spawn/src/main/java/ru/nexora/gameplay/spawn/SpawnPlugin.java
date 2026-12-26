@@ -38,6 +38,8 @@ public final class SpawnPlugin extends PluginBase implements Listener {
     private SpawnStorage spawnStorage;
     private DecorationService decorating;
     private CaseKioskService caseKiosks;
+    private VillageService village;
+    private CaseWayfinding wayfinding;
     private static final SpawnData HUB_SPAWN=new SpawnData(WORLD,0.5,HubLayout.FLOOR+1,HubLayout.SPAWN_Z+0.5,180,0);
     private static final int LOW_CHUNK=(-HubLayout.R)>>4, HIGH_CHUNK=HubLayout.R>>4;
     private static final int WIDTH=HIGH_CHUNK-LOW_CHUNK+1, TOTAL=WIDTH*WIDTH;
@@ -70,6 +72,7 @@ public final class SpawnPlugin extends PluginBase implements Listener {
         },10);
         if(ready)initializeCases();
         getServer().getScheduler().scheduleRepeatingTask(this,()->{if(caseKiosks!=null)caseKiosks.tick();},4);
+        getServer().getScheduler().scheduleRepeatingTask(this,()->{if(hub!=null&&!hub.getPlayers().isEmpty()&&caseKiosks!=null&&caseKiosks.installed()){if(wayfinding==null)wayfinding=new CaseWayfinding(hub);wayfinding.tick();}else if(wayfinding!=null)wayfinding.stop();},20);
         getLogger().info("NEXORA Hub: "+(ready?"ready":"not built; nexhub build CONFIRM"));
     }
 
@@ -110,7 +113,16 @@ public final class SpawnPlugin extends PluginBase implements Listener {
         }
     }
 
+    @Override public void onDisable(){if(wayfinding!=null)wayfinding.stop();}
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
+        if(command.getName().equalsIgnoreCase("casewarp")||args.length==2&&args[0].equalsIgnoreCase("cases")&&args[1].equalsIgnoreCase("go")){
+            if(sender instanceof Player p)caseWarp(p);else sender.sendMessage(PREFIX+"Только для игроков.");
+            return true;
+        }
+        if(args.length==2&&args[0].equalsIgnoreCase("village")&&args[1].equalsIgnoreCase("plan")){
+            if(!(sender instanceof ConsoleCommandSender)){sender.sendMessage(PREFIX+"§cТолько из серверной консоли.");return true;}
+            VillageService v=village(sender);if(v!=null)v.preview(sender);return true;
+        }
         if(args.length==1&&args[0].equalsIgnoreCase("status")){
             if(sender instanceof Player p&&!p.isOp()){sender.sendMessage(PREFIX+"§cНедостаточно прав.");return true;}
             sender.sendMessage(PREFIX+"Мир "+(ready?"готов":building?"строится "+progress+"/"+TOTAL:"не готов")
@@ -133,12 +145,13 @@ public final class SpawnPlugin extends PluginBase implements Listener {
                 case "deactivate" -> deactivate(sender);
                 case "decorate" -> {DecorationService d=decoration(sender);if(d!=null)d.apply(sender);}
                 case "cases" -> {CaseKioskService c=cases(sender);if(c!=null)c.apply(sender);}
-                default -> sender.sendMessage("nexhub build|activate|deactivate|decorate|cases CONFIRM");
+                case "village" -> {VillageService v=village(sender);if(v!=null)v.apply(sender);}
+                default -> sender.sendMessage("nexhub build|activate|deactivate|decorate|cases CONFIRM | village plan | village CONFIRM");
             }
             return true;
         }
         if(!(sender instanceof Player p)){
-            sender.sendMessage("nexhub status | build CONFIRM | activate CONFIRM | deactivate CONFIRM | decorate plan | decorate CONFIRM | cases plan | cases CONFIRM");
+            sender.sendMessage("nexhub status | build CONFIRM | activate CONFIRM | deactivate CONFIRM | decorate plan | decorate CONFIRM | cases plan | cases CONFIRM | village plan | village CONFIRM");
             return true;
         }
         if(args.length==1&&args[0].equalsIgnoreCase("exit")){
@@ -168,11 +181,33 @@ public final class SpawnPlugin extends PluginBase implements Listener {
             return decorating;
         }catch(RuntimeException e){getLogger().error("Invalid decoration layout",e);sender.sendMessage(PREFIX+"§cПлан декора не прошёл проверку.");return null;}
     }
+    private VillageService village(CommandSender sender){
+        if(!ready||building||hub==null||blueprint==null||caseKiosks==null||!caseKiosks.installed()||caseKiosks.busy()||
+                decorating!=null&&decorating.busy()){
+            sender.sendMessage(PREFIX+"§cСначала завершите установку хаба и трёх кейсов.");return null;
+        }
+        try{if(village==null)village=new VillageService(this,hub,worldPath,spawnStorage,blueprint);return village;}
+        catch(RuntimeException e){getLogger().error("Invalid village layout",e);sender.sendMessage(PREFIX+"§cПлан деревни недоступен.");return null;}
+    }
+    private void caseWarp(Player p){
+        if(pvp.inCombat(p)){p.sendMessage(PREFIX+"§cНельзя телепортироваться в бою.");return;}
+        if(!ready||hub==null||caseKiosks==null||!caseKiosks.installed()){p.sendMessage(PREFIX+"§cДвор кейсов пока недоступен.");return;}
+        int x=VillageLayout.ARRIVAL_X,z=VillageLayout.ARRIVAL_Z,y=HubLayout.FLOOR+1;
+        if(!hub.loadChunk(x>>4,z>>4,false)||hub.getBlock(x,y-1,z).isAir()||
+                !hub.getBlock(x,y,z).isAir()||!hub.getBlock(x,y+1,z).isAir()||
+                CaseKioskLayout.zoneAt(x+.5,y,z+.5)!=null){
+            p.sendMessage(PREFIX+"§cТочка прибытия закрыта.");return;
+        }
+        if(p.teleport(new Location(x+.5,y,z+.5,-90,0,hub),PlayerTeleportEvent.TeleportCause.PLUGIN)){
+            p.sendTitle("§l§6КЕЙСЫ NEXORA","§fПривилегии  §7• §eМонеты §7• §bNXCoins",10,50,10);
+            p.sendMessage(PREFIX+"§eПодойди к цветному ковру или нажми кейс. Ключ списывается только после подтверждения.");
+        }
+    }
     private void enter(Player p){
         if(!ready||hub==null){p.sendMessage(PREFIX+"§cЦитадель ещё не готова.");return;}
         if(pvp.inCombat(p)){p.sendMessage(PREFIX+"§cНельзя уйти в хаб во время боя.");return;}
         if(p.teleport(destination(),PlayerTeleportEvent.TeleportCause.PLUGIN))
-            p.sendMessage(PREFIX+"§dДобро пожаловать в цитадель! §7Коснись вывески нужного торговца.");
+            p.sendMessage(PREFIX+"§dДобро пожаловать в цитадель! §7Кейсы: §e/casewarp §7или следуй золотым стрелкам.");
     }
     private void exit(Player p){
         if(pvp.inCombat(p)){p.sendMessage(PREFIX+"§cНельзя телепортироваться в бою.");return;}
@@ -291,6 +326,7 @@ public final class SpawnPlugin extends PluginBase implements Listener {
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void teleport(PlayerTeleportEvent e){
+        if(wayfinding!=null&&managed(e.getFrom())&&!managed(e.getTo()))wayfinding.clear(e.getPlayer());
         if((managed(e.getFrom())||managed(e.getTo()))&&pvp.inCombat(e.getPlayer()))e.setCancelled(true);
         if(managed(e.getTo())&&(!ready||outside(e.getTo())||e.getCause()==PlayerTeleportEvent.TeleportCause.ENDER_PEARL||
                 e.getCause()==PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT))e.setCancelled(true);
@@ -345,5 +381,5 @@ public final class SpawnPlugin extends PluginBase implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void leaves(LeavesDecayEvent e){if(managed(e.getBlock()))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void explode(EntityExplodeEvent e){if(managed(e.getPosition()))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void blockExplode(BlockExplodeEvent e){if(managed(e.getPosition()))e.setCancelled(true);}
-    @EventHandler public void quit(PlayerQuitEvent e){clicks.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void quit(PlayerQuitEvent e){clicks.remove(e.getPlayer().getUniqueId());if(wayfinding!=null)wayfinding.clear(e.getPlayer());}
 }

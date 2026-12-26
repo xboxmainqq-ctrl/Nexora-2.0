@@ -2,6 +2,8 @@ package ru.nexora.gameplay.donorgear;
 
 import cn.nukkit.Player;
 import cn.nukkit.command.*;
+import cn.nukkit.entity.Entity;
+import cn.nukkit.entity.EntityLiving;
 import cn.nukkit.event.*;
 import cn.nukkit.event.entity.*;
 import cn.nukkit.event.player.*;
@@ -28,6 +30,11 @@ public final class DonorGearPlugin extends PluginBase implements Listener {
     private record BuffSession(Player session,Map<Integer,Effect> buffs,boolean combatAllowed){}
     private record Candidate(GearItems.Identity identity,boolean equipped){}
     private final Map<UUID,BuffSession> activeBuffs=new HashMap<>();
+    private record RunePlan(Player owner,EntityLiving affected,Entity hit,GearItems.Identity gear,int slot){}
+    private record MobRune(EntityLiving entity,Effect effect,long expires){}
+    private final Map<UUID,MobRune> mobRunes=new HashMap<>();
+    private final Set<UUID> runePending=new HashSet<>();
+    private final Map<UUID,Long> runeNext=new HashMap<>();
     private long serial;
     private static final Set<String> SPECIAL=Set.of("nexora_event_arena","nexora_dungeon");
     private static final int[] SLOTS={10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30,31,32,33,34};
@@ -45,11 +52,12 @@ public final class DonorGearPlugin extends PluginBase implements Listener {
             for(var p:GearCatalog.products()){
                 items.create(p,UUID.randomUUID());
                 if(p.category()==GearCatalog.Category.POTION&&Potion.getPotion(p.meta())==null)throw new IllegalStateException("Unsupported potion: "+p.sku());
+                if(p.rune()!=null&&Effect.getEffect(p.rune().buff().id())==null)throw new IllegalStateException("Unsupported rune: "+p.sku());
             } // check actual engine item IDs and enchant caps before charging anyone
         }catch(Exception e){getLogger().error("Could not initialize donor equipment shop",e);getServer().getPluginManager().disablePlugin(this);return;}
         active=true;getServer().getPluginManager().registerEvents(this,this);
         getServer().getScheduler().scheduleRepeatingTask(this,this::tickBuffs,10);
-        getLogger().info("NEXORA DonorGear ready: "+GearCatalog.products().size()+" fixed-price products; native enchant caps retained and bounded signed extensions");
+        getLogger().info("NEXORA DonorGear ready: "+GearCatalog.products().size()+" fixed-price products; 18 combat runes; native enchant caps retained and bounded signed extensions");
     }
     private void main(Runnable r){if(active)try{getServer().getScheduler().scheduleTask(this,r);}catch(RuntimeException ignored){}}
     private Player player(UUID id){return getServer().getPlayer(id).orElse(null);}
@@ -105,6 +113,7 @@ public final class DonorGearPlugin extends PluginBase implements Listener {
             for(var cat:GearCatalog.Category.values())b.add(new ChestUI.Button(slots[i++],cat.icon,"§d"+cat.title,q->category(q,cat),"§7Предметов: "+GearCatalog.products(cat).size()));
             b.add(new ChestUI.Button(30,54,"§eПочта заказов",q->mail(q,0,false),"§7Выдача и возврат невыданного товара"));
             b.add(new ChestUI.Button(32,399,"§bАктивировать голову / талисман",this::activate,"§7Талисман в руке или голова в руке/на голове","§7Только вне боя и защищённых зон"));
+            b.add(new ChestUI.Button(40,340,"§dРуны экипировки",this::inspect,"§7Показывает новые эффекты имеющихся предметов.","§7Работает и со старыми подписанными вещами."));
             b.add(new ChestUI.Button(45,262,"§7К донату",q->getServer().dispatchCommand(q,"donate")));
             ui.open(p,"§5✦ NEXORA • ОРУЖЕЙНАЯ",b);
         });
@@ -312,6 +321,15 @@ public final class DonorGearPlugin extends PluginBase implements Listener {
         session.buffs().forEach((id,effect)->{if(p.getEffect(id)==effect)p.removeEffect(id,null);});
     }
     private void tickBuffs(){
+        long now=System.currentTimeMillis();
+        runeNext.values().removeIf(t->t<=now);
+        for(UUID id:List.copyOf(mobRunes.keySet())){
+            MobRune rune=mobRunes.get(id);if(rune==null)continue;
+            EntityLiving mob=rune.entity();
+            if(mob.isClosed()||!mob.isAlive()||mob.getEffect(rune.effect().getId())!=rune.effect()||now>=rune.expires()||protectedArea(mob)){
+                mobRunes.remove(id);if(!mob.isClosed()&&mob.isAlive()&&mob.getEffect(rune.effect().getId())==rune.effect())mob.removeEffect(rune.effect().getId(),null);
+            }
+        }
         for(UUID id:List.copyOf(activeBuffs.keySet())){
             Player p=player(id);if(p==null){BuffSession session=activeBuffs.get(id);if(session!=null)removeBuffs(session.session());continue;}
             BuffSession session=activeBuffs.get(id);
@@ -367,6 +385,115 @@ public final class DonorGearPlugin extends PluginBase implements Listener {
         double reduction=GearCatalog.armorExtra(extraLevels,e.getFinalDamage());
         if(reduction>0)e.setDamage((float)(e.getDamage(EntityDamageEvent.DamageModifier.ARMOR_ENCHANTMENTS)-reduction),EntityDamageEvent.DamageModifier.ARMOR_ENCHANTMENTS);
     }
+    private boolean hasGearBuff(Player p){
+        BuffSession session=activeBuffs.get(p.getUniqueId());
+        return session!=null&&session.session()==p&&session.buffs().entrySet().stream().anyMatch(e->p.getEffect(e.getKey())==e.getValue());
+    }
+    private boolean acceptsRune(EntityLiving affected,GearCatalog.Buff buff){
+        if(affected==null||affected.isClosed()||!affected.isAlive()||protectedArea(affected)||affected.hasEffect(buff.id()))return false;
+        if(affected instanceof Player p)return canBonus(p)&&!hasGearBuff(p)&&!busy.contains(p.getUniqueId());
+        MobRune old=mobRunes.get(affected.getUniqueId());
+        if(old!=null&&old.entity()==affected&&affected.getEffect(old.effect().getId())==old.effect())return false;
+        return mobRunes.size()<512;
+    }
+    private GearItems.Identity activeGear(Player p,int slot){
+        Item item=slot<0?p.getInventory().getItemInHand():p.getInventory().getArmorItem(slot);
+        return items.identity(item);
+    }
+    private boolean validPlan(RunePlan plan){
+        Player owner=plan.owner();EntityLiving affected=plan.affected();
+        if(!canBonus(owner)||!owner.isAlive()||hasGearBuff(owner)||busy.contains(owner.getUniqueId())||
+            !plan.gear().equals(activeGear(owner,plan.slot()))||!acceptsRune(affected,plan.gear().product().rune().buff()))return false;
+        if(owner.getLevel()!=affected.getLevel()||owner.getLevel()!=plan.hit().getLevel()||protectedArea(plan.hit()))return false;
+        // Offensive effects cannot use stale ranged contacts or remote entities.
+        if(plan.slot()<0&&owner.distanceSquared(plan.hit())>64)return false;
+        return true;
+    }
+    private boolean applyRune(RunePlan plan){
+        if(!validPlan(plan))return false;
+        var rune=plan.gear().product().rune();var buff=rune.buff();EntityLiving affected=plan.affected();
+        Effect effect=Effect.getEffect(buff.id());if(effect==null)return false;
+        effect.setAmplifier(buff.amplifier()).setDuration(buff.seconds()*20);
+        affected.addEffect(effect,EntityPotionEffectEvent.Cause.PLUGIN);
+        if(affected.getEffect(buff.id())!=effect)return false;
+        if(affected instanceof Player p){
+            activeBuffs.put(p.getUniqueId(),new BuffSession(p,new HashMap<>(Map.of(buff.id(),effect)),true));
+            if(p!=plan.owner())msg(p,"§dРуна "+rune.name()+" §7• "+buff.label()+" "+buff.seconds()+" сек.");
+        }else mobRunes.put(affected.getUniqueId(),new MobRune(affected,effect,System.currentTimeMillis()+buff.seconds()*1000L+1000L));
+        msg(plan.owner(),"§d✦ "+rune.name()+" §7• "+buff.label()+" "+buff.seconds()+" сек. §8("+rune.cooldown()+"с откат)");
+        return true;
+    }
+    private void queueRune(RunePlan plan,EntityDamageEvent event){
+        UUID who=plan.owner().getUniqueId();long now=System.currentTimeMillis();
+        if(runeNext.getOrDefault(who,0L)>now||!validPlan(plan)||!runePending.add(who))return;
+        runeNext.put(who,now+1500);
+        // Final Nukkit event acceptance is confirmed on the following tick; cancelled hits do not trigger buffs.
+        try{getServer().getScheduler().scheduleDelayedTask(this,()->{
+            if(!active||event.isCancelled()||!Float.isFinite(event.getFinalDamage())||event.getFinalDamage()<1||plan.hit().getLastDamageCause()!=event||
+                player(who)!=plan.owner()||!validPlan(plan)){runePending.remove(who);return;}
+            var product=plan.gear().product();UUID item=plan.gear().serial();
+            repo.triggerRune(who,item,product.sku()).whenComplete((a,e)->main(()->{
+                if(e!=null){runePending.remove(who);runeNext.put(who,System.currentTimeMillis()+5000);getLogger().error("Could not reserve gear rune",e);return;}
+                if(a.result()!=GearRepository.Result.OK){runePending.remove(who);
+                    if(a.result()==GearRepository.Result.WAIT)runeNext.put(who,System.currentTimeMillis()+Math.clamp(a.waitSeconds(),1,45)*1000L);
+                    else runeNext.put(who,System.currentTimeMillis()+5000);
+                    return;
+                }
+                boolean used=false;
+                try{
+                    if(player(who)==plan.owner()&&!event.isCancelled()&&validPlan(plan))used=applyRune(plan);
+                }catch(RuntimeException ex){
+                    // An effect may have been partly applied; never unlock a potentially consumed cooldown.
+                    runePending.remove(who);runeNext.put(who,System.currentTimeMillis()+product.rune().cooldown()*1000L);
+                    getLogger().error("Gear rune effect uncertain; cooldown preserved",ex);return;
+                }
+                if(used){
+                    runePending.remove(who);runeNext.put(who,System.currentTimeMillis()+product.rune().cooldown()*1000L);return;
+                }
+                // No effect happened; release exactly this reservation, not another player's/serial's timer.
+                repo.releaseRune(who,item,a.token()).whenComplete((none,error)->main(()->{
+                    runePending.remove(who);runeNext.put(who,System.currentTimeMillis()+1500);
+                    if(error!=null)getLogger().error("Could not release unused rune reservation",error);
+                }));
+            }));
+        },1);}catch(RuntimeException ex){runePending.remove(who);getLogger().error("Could not schedule gear rune",ex);}
+    }
+    /** Separate from the prior damage-extension hook: actual positive accepted hits only. */
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void runes(EntityDamageEvent e){
+        if(!active||e.isCancelled()||!Float.isFinite(e.getFinalDamage())||e.getFinalDamage()<1||protectedArea(e.getEntity()))return;
+        if(e instanceof EntityDamageByEntityEvent by&&e.getCause()==EntityDamageEvent.DamageCause.ENTITY_ATTACK&&
+           e.getEntity() instanceof EntityLiving victim&&by.getDamager() instanceof Player p&&p!=victim&&canBonus(p)){
+            var id=activeGear(p,-1);
+            if(id!=null&&id.product().category()==GearCatalog.Category.WEAPON&&id.product().rune()!=null&&
+                id.product().rune().trigger().accepts(e.getCause().name())){
+                var rune=id.product().rune();
+                queueRune(new RunePlan(p,rune.target()?victim:p,victim,id,-1),e);
+            }
+        }
+        if(!(e.getEntity() instanceof Player p)||!canBonus(p))return;
+        // Armor slots have distinct triggers (helmet fire, chest melee, leggings projectile, boots fall).
+        // If a nonstandard item somehow shares a trigger, highest tier first; only one candidate.
+        RunePlan best=null;
+        for(int slot=0;slot<4;slot++){
+            var id=activeGear(p,slot);
+            if(id==null||id.product().category()!=GearCatalog.Category.ARMOR||id.product().rune()==null||
+                !id.product().rune().trigger().accepts(e.getCause().name()))continue;
+            RunePlan next=new RunePlan(p,p,p,id,slot);
+            if(validPlan(next)&&(best==null||id.product().tier()>best.gear().product().tier()))best=next;
+        }
+        if(best!=null)queueRune(best,e);
+    }
+    private void inspect(Player p){
+        if(!active||!p.isOnline())return;
+        List<GearItems.Identity> found=new ArrayList<>();Set<UUID> seen=new HashSet<>();
+        for(int slot=-1;slot<4;slot++){
+            var id=activeGear(p,slot);if(id!=null&&seen.add(id.serial()))found.add(id);
+        }
+        if(found.isEmpty()){msg(p,"§7Держите предмет NEXORA или наденьте его для просмотра свойств.");return;}
+        msg(p,"§dАктуальные эффекты экипировки (включая ранее купленные предметы):");
+        for(var id:found){var product=id.product();msg(p,product.name());for(String line:items.lore(product))p.sendMessage(line);}
+    }
     private static UUID parseId(String raw){try{UUID id=UUID.fromString(raw);return raw.equalsIgnoreCase(id.toString())?id:null;}catch(RuntimeException e){return null;}}
     private static int page(String raw){try{return Math.clamp(Integer.parseInt(raw)-1,0,1000);}catch(RuntimeException e){return 0;}}
     @Override public boolean onCommand(CommandSender s,Command cmd,String label,String[] a){
@@ -390,7 +517,7 @@ public final class DonorGearPlugin extends PluginBase implements Listener {
             }else if(a.length==1&&a[0].equalsIgnoreCase("status")){
                 msg(s,"§aОружейная активна: "+GearCatalog.products().size()+" фиксированных товаров; подпись и журнал готовы.");
                 for(var category:GearCatalog.Category.values())msg(s,"§7"+category.title+": "+GearCatalog.products(category).size());
-                msg(s,"§7Native cap: sharpness 5 / protection 4; custom extensions only in survival outside protected worlds.");
+                msg(s,"§7Native cap: sharpness 5 / protection 4; 18 combat runes; all custom extensions only in survival outside protected worlds.");
             }else if(a.length==2&&a[0].equalsIgnoreCase("verify")&&parseId(a[1])!=null){
                 UUID order=parseId(a[1]);repo.lookup(order).whenComplete((row,error)->main(()->{
                     if(!s.hasPermission("nexora.donorgear.admin"))return;
@@ -427,12 +554,15 @@ public final class DonorGearPlugin extends PluginBase implements Listener {
             case "claim" -> {UUID id=a.length==2?parseId(a[1]):null;if(id!=null)claim(p,id);else msg(p,"§e/donorgear claim <полный ID заказа>");}
             case "refund" -> {UUID id=a.length==3&&a[2].equalsIgnoreCase("confirm")?parseId(a[1]):null;if(id!=null)refund(p,id);else msg(p,"§e/donorgear refund <полный ID> confirm");}
             case "activate" -> {if(a.length==1)activate(p);else msg(p,"§e/donorgear activate");}
+            case "inspect" -> {if(a.length==1)inspect(p);else msg(p,"§e/donorgear inspect");}
             case "weapon","armor","potion","head","talisman" -> category(p,GearCatalog.Category.parse(a[0]));
-            default -> msg(p,"§e/donorgear [list|buy|mail|claim|refund|activate]");
+            default -> msg(p,"§e/donorgear [list|buy|mail|claim|refund|activate|inspect]");
         }return true;
     }
     @Override public void onDisable(){
         active=false;for(BuffSession session:List.copyOf(activeBuffs.values()))removeBuffs(session.session());
-        activeBuffs.clear();busy.clear();requests.clear();
+        activeBuffs.clear();
+        for(MobRune rune:List.copyOf(mobRunes.values()))if(!rune.entity().isClosed()&&rune.entity().getEffect(rune.effect().getId())==rune.effect())rune.entity().removeEffect(rune.effect().getId(),null);
+        mobRunes.clear();runePending.clear();runeNext.clear();busy.clear();requests.clear();
     }
 }

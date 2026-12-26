@@ -97,10 +97,13 @@ public final class EssentialsPlugin extends PluginBase implements Listener {
   Block b=pos.getLevel().getBlock(pos);
   sendStation(p,pos,b.getId(),b.getDamage());
  }
+ private boolean foreignInventory(Player p){return p.formOpen||p.getTopWindow().filter(inv->inv!=p.getCraftingGrid()).isPresent();}
  private void openPortable(Player p,boolean anvil){
   String perm=anvil?"nexora.perk.anvil":"nexora.perk.workbench";
-  if(!safePerk(p,perm))return;UUID id=p.getUniqueId();long now=System.currentTimeMillis();
-  if(portable.containsKey(id)||p.getTopWindow().isPresent()||p.craftingType!=Player.CRAFTING_SMALL||stationCooldown.getOrDefault(id,0L)>now){
+  if(!safePerk(p,perm))return;
+  if(ui.hasOpenOrPending(p)){ui.close(p);getServer().getScheduler().scheduleDelayedTask(this,()->{if(p.isOnline()&&!ui.hasOpenOrPending(p))openPortable(p,anvil);},10);return;}
+  UUID id=p.getUniqueId();long now=System.currentTimeMillis();
+  if(portable.containsKey(id)||foreignInventory(p)||p.craftingType!=Player.CRAFTING_SMALL||stationCooldown.getOrDefault(id,0L)>now){
    p.sendMessage("§eЗакрой открытый интерфейс и повтори команду.");return;}
   Level l=p.getLevel();Position pos=null;
   for(int dy=2;dy<=4;dy++){
@@ -113,7 +116,7 @@ public final class EssentialsPlugin extends PluginBase implements Listener {
   try{sendStation(p,pos,anvil?BlockID.ANVIL:BlockID.WORKBENCH,0);}catch(RuntimeException error){portable.remove(id);getLogger().warning("Portable station failed: "+error);return;}
   getServer().getScheduler().scheduleDelayedTask(this,()->{
    if(portable.get(id)!=pending)return;
-   if(!p.isOnline()||p.getLevel()!=pending.pos().getLevel()||p.distanceSquared(pending.pos())>36||p.getTopWindow().isPresent()||
+   if(!p.isOnline()||p.getLevel()!=pending.pos().getLevel()||p.distanceSquared(pending.pos())>36||foreignInventory(p)||
       p.craftingType!=Player.CRAFTING_SMALL||!safePerk(p,perm)){closePortable(p,false);return;}
    if(anvil){
     if(p.getWindowById(Player.ANVIL_WINDOW_ID)!=null){closePortable(p,false);return;}
@@ -222,6 +225,13 @@ public final class EssentialsPlugin extends PluginBase implements Listener {
    }
    case "ec" -> {
     if(!safePerk(p,"nexora.perk.enderchest"))break;
+    if(ui.hasOpenOrPending(p)){
+     ui.close(p);getServer().getScheduler().scheduleDelayedTask(this,()->{
+      if(p.isOnline()&&!ui.hasOpenOrPending(p)&&!foreignInventory(p)&&safePerk(p,"nexora.perk.enderchest"))
+       p.addWindow(p.getEnderChestInventory());
+     },10);break;
+    }
+    if(foreignInventory(p)){p.sendMessage("§eЗакройте другой интерфейс.");break;}
     p.addWindow(p.getEnderChestInventory());
    }
    default -> {return false;}

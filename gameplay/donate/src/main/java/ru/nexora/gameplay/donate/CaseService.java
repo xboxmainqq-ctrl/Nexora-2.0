@@ -87,6 +87,7 @@ final class CaseService implements Listener {
    new ChestUI.Button(30,340,"§6История наград",q->history(q,false,false),"§7Последние 10 открытий"),
    new ChestUI.Button(32,296,"§aЗаработать ключи",r->dispatch(r,"farmer"),"§7Фермерские задания"),
    new ChestUI.Button(38,276,"§dКонтракты охотника",r->dispatch(r,"hunt")),
+   new ChestUI.Button(40,130,"§dАллея кейсов",r->dispatch(r,"casewarp"),"§7Телепорт к физическим кейсам"),
    new ChestUI.Button(42,340,"§dИспытания",r->dispatch(r,"quests")),
    new ChestUI.Button(45,262,"§7Назад",r->dispatch(r,"donate"))));
  }
@@ -287,7 +288,7 @@ final class CaseService implements Listener {
   if(!(s instanceof ConsoleCommandSender)||!s.hasPermission("nexora.donate.admin")){s.sendMessage("§cТолько консоль.");return true;}
   if(a.length!=1||!a[0].equalsIgnoreCase("status")){s.sendMessage("§e/caseadmin status");return true;}
   int count=CaseCatalog.current().stream().mapToInt(t->CaseCatalog.prizes(t).size()).sum();
-  s.sendMessage("NEXORA Cases 0.7: types="+CaseCatalog.current().size()+", prizes="+count+", donorRanks="+CaseCatalog.prizes(CaseType.PRIVILEGE).size()+", animationTicks="+REVEAL_TICK);
+  s.sendMessage("NEXORA Cases 0.8: types="+CaseCatalog.current().size()+", prizes="+count+", donorRanks="+CaseCatalog.prizes(CaseType.PRIVILEGE).size()+", animationTicks="+REVEAL_TICK);
   for(CaseType type:CaseCatalog.current()){
    List<Prize> prizes=CaseCatalog.prizes(type);int points=prizes.stream().mapToInt(Prize::points).sum();
    s.sendMessage(type.name()+": keys="+type.cost+", prizes="+prizes.size()+", odds="+points+"/"+CaseCatalog.SCALE+" (100%)");

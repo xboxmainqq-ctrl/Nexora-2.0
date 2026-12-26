@@ -10,6 +10,11 @@ import cn.nukkit.event.inventory.*;
 import cn.nukkit.event.player.*;
 import cn.nukkit.event.server.DataPacketReceiveEvent;
 import cn.nukkit.inventory.*;
+import cn.nukkit.form.window.FormWindowSimple;
+import cn.nukkit.form.element.ElementButton;
+import cn.nukkit.form.response.FormResponseSimple;
+import java.nio.file.*;
+import java.io.*;
 import cn.nukkit.inventory.transaction.action.*;
 import cn.nukkit.item.Item;
 import cn.nukkit.level.Level;
@@ -51,58 +56,135 @@ public final class ChestUI extends PluginBase implements Listener {
     }
     private static final String MARK="nexora_ui_button";
     private final Map<UUID,Session> sessions=new HashMap<>();
-    private long openedCount,clickCount,requestCount,ackCount,failedOpenCount;
+    private long openedCount,clickCount,requestCount,ackCount,failedOpenCount,pageCount,formCount,formClicks,ambiguousCloseCount;
+    private final Map<UUID,Long> settleUntil=new HashMap<>();
+    private final Properties viewModes=new Properties();
+    private Path modeFile;
+    private final Deque<String> trace=new ArrayDeque<>();
+    private final Map<UUID,FormSession> forms=new HashMap<>();
+    private static final class FormSession {
+        final FormWindowSimple window;final List<Button> actions;int id=-1;
+        FormSession(FormWindowSimple window,List<Button> actions){this.window=window;this.actions=List.copyOf(actions);}
+    }
+    private void note(String message){trace.addLast(message);if(trace.size()>30)trace.removeFirst();}
+    private int settleDelay(Player p){return (int)Math.max(0,settleUntil.getOrDefault(p.getUniqueId(),0L)-getServer().getTick());}
     private record ClosedWindow(int id,long expires,long recentUntil){}
     private final Map<UUID,Deque<ClosedWindow>> recentClosed=new HashMap<>();
     private static final class Session {
         final Pos pos; final Menu window;final Set<Integer> requests=new LinkedHashSet<>();
-        boolean closed,clicked,restored,silentClose;long openedAt;
+        boolean closed,clicked,restored,silentClose,staged;long openedAt;int generation;
         Session(Pos p,Menu m){pos=p;window=m;}
     }
+    private Map<Integer,Button> normalize(String title,List<Button> list){
+        Map<Integer,Button> entries=new TreeMap<>();
+        list.forEach(b->{if(b.slot>=0&&b.slot<54)entries.put(b.slot,b);});
+        entries.putIfAbsent(53,new Button(53,166,"§c§lЗакрыть",this::close,"§7Вернуться в игру"));
+        if(!title.contains("ГЛАВНОЕ МЕНЮ"))entries.putIfAbsent(49,new Button(49,399,"§6§lГлавное меню",command("menu"),"§7Все разделы NEXORA"));
+        entries.putIfAbsent(4,new Button(4,339,"§6§l"+VisualTheme.clean(title),null,"§7Текущий раздел"));
+        return entries;
+    }
     private final class Menu extends ContainerInventory {
-        private final String label;private final Map<Integer,Button> buttons=new HashMap<>();
+        private String label;private final Map<Integer,Button> buttons=new HashMap<>();
         Menu(String title,List<Button> list){
-            super(null,InventoryType.DOUBLE_CHEST);label=title;
-            list.forEach(b->{if(b.slot>=0&&b.slot<54)buttons.put(b.slot,b);});
-            buttons.putIfAbsent(53,new Button(53,166,"§c§lЗакрыть",p->{},"§7Вернуться в игру"));
-            if(!label.contains("ГЛАВНОЕ МЕНЮ"))buttons.putIfAbsent(49,new Button(49,399,"§6§lГлавное меню",command("menu"),"§7Все разделы NEXORA"));
+            super(null,InventoryType.DOUBLE_CHEST);replace(title,list);
+        }
+        void replace(String title,List<Button> list){
+            label=title;buttons.clear();buttons.putAll(normalize(title,list));
             for(int i=0;i<54;i++){
                 Button b=buttons.get(i);
-                if(b==null){if(i<9||i>=45||i%9==0||i%9==8)setItem(i,icon(160,i==0||i==8||i==45||i==53||i==4||i==49?4:i%3==0?15:10,"§r ",List.of()),false);}
-                else setItem(i,b.preview()==null?icon(b.icon(),0,b.name(),b.lore()):previewIcon(b),false);
+                if(b==null){
+                    if(i<9||i>=45||i%9==0||i%9==8)setItem(i,icon(160,i==0||i==8||i==45||i==53||i==4||i==49?4:i%3==0?15:10,"§r ",List.of()),false);
+                    else clear(i,false);
+                }else setItem(i,b.preview()==null?icon(b.icon(),0,b.name(),b.lore()):previewIcon(b),false);
             }
         }
         @Override public String getTitle(){return label;}
         @Override public void onOpen(Player p){
             Session s=sessions.get(p.getUniqueId());if(s==null||s.window!=this)return;
-            s.openedAt=System.currentTimeMillis();openedCount++;viewers.add(p);ContainerOpenPacket pk=new ContainerOpenPacket();pk.windowId=p.getWindowId(this);pk.type=getType().getNetworkType();pk.x=s.pos.x;pk.y=s.pos.y;pk.z=s.pos.z;p.dataPacket(pk);sendContents(p);
+            s.openedAt=System.currentTimeMillis();openedCount++;viewers.add(p);
+            // Nukkit's native double chest uses the higher-coordinate half as the holder.
+            Vector3 holder=s.pos.second();ContainerOpenPacket pk=new ContainerOpenPacket();pk.windowId=p.getWindowId(this);pk.type=getType().getNetworkType();
+            pk.x=holder.getFloorX();pk.y=holder.getFloorY();pk.z=holder.getFloorZ();p.dataPacket(pk);sendContents(p);
+            lid(p,s,true);note("open #"+pk.windowId+" "+VisualTheme.clean(label));
         }
         @Override public void onClose(Player p){
             Session s=sessions.get(p.getUniqueId());
-            int id=p.getWindowId(this);
-            boolean matching=s!=null&&s.window==this;
+            int id=p.getWindowId(this);boolean matching=s!=null&&s.window==this;
             boolean response=p.getClosingWindowId()==id;
-            // Do not let the generic ContainerInventory emit a redundant response after our fake chest closes.
-            if(id>=0&&p.getClosingWindowId()!=Integer.MAX_VALUE&&(!matching||!s.silentClose)){
-                ContainerClosePacket packet=new ContainerClosePacket();packet.windowId=id;
-                packet.type=ContainerType.CONTAINER;packet.wasServerInitiated=!response;p.dataPacket(packet);
-                if(!response)rememberClose(p,id);
+            if(id>=0){
+                rememberClose(p,id);note("close #"+id+" client="+response+" silent="+(matching&&s.silentClose));
+                if(p.getClosingWindowId()!=Integer.MAX_VALUE&&(!matching||!s.silentClose)){
+                    ContainerClosePacket packet=new ContainerClosePacket();packet.windowId=id;
+                    packet.type=ContainerType.CONTAINER;packet.wasServerInitiated=!response;p.dataPacket(packet);
+                }
             }
             viewers.remove(p);
             if(matching){
-                s.closed=true;restore(p,s);cleanup(p);
-                // A tap commonly sends a close before the scheduled action runs. Keep its one-shot token.
+                s.closed=true;lid(p,s,false);restoreLater(p,s);cleanup(p);
                 if(!s.clicked)sessions.remove(p.getUniqueId(),s);
             }
         }
     }
     @Override public void onEnable(){
+        try{
+            Files.createDirectories(getDataFolder().toPath());modeFile=getDataFolder().toPath().resolve("menu-mode.properties");
+            if(Files.exists(modeFile))try(Reader r=Files.newBufferedReader(modeFile)){viewModes.load(r);}
+        }catch(IOException e){getLogger().warning("Menu preferences could not be loaded: "+e.getMessage());}
         getServer().getPluginManager().registerEvents(this,this);
-        getServer().getLogger().info("NEXORA UI 0.7: protected modern stack requests, compact HUD support, reliable close handling");
+        getServer().getLogger().info("NEXORA UI 0.8: in-place double chest pages, close quarantine, native Bedrock fallback");
+    }
+    private boolean formMode(Player p){return "form".equals(viewModes.getProperty(p.getUniqueId().toString()));}
+    private void setMode(Player p,String mode)throws IOException{
+        if(modeFile==null)throw new IOException("Menu preference file unavailable");
+        String key=p.getUniqueId().toString(),previous=viewModes.getProperty(key);
+        if(mode.equals("form"))viewModes.setProperty(key,mode);else viewModes.remove(key);
+        Path temp=modeFile.resolveSibling(modeFile.getFileName()+".tmp");
+        try{
+            try(Writer w=Files.newBufferedWriter(temp)){viewModes.store(w,"NEXORA menu mode");}
+            try{Files.move(temp,modeFile,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+            catch(AtomicMoveNotSupportedException e){Files.move(temp,modeFile,StandardCopyOption.REPLACE_EXISTING);}
+        }catch(IOException e){if(previous==null)viewModes.remove(key);else viewModes.setProperty(key,previous);throw e;}
+    }
+    private void showForm(Player p,String title,List<Button> buttons){
+        close(p);Map<Integer,Button> entries=normalize(title,buttons);
+        List<Button> actions=entries.values().stream().filter(b->b.action()!=null).toList();
+        StringBuilder information=new StringBuilder("§7Резервное мобильное меню. /uimode chest — двойной сундук.\n");
+        for(Button b:entries.values())if(b.action()==null){
+            information.append("§6").append(VisualTheme.clean(b.name())).append("§r\n");
+            for(String l:b.lore())information.append("§7").append(VisualTheme.clean(l)).append("§r\n");
+            if(information.length()>8500){information.append("…");break;}
+        }
+        FormWindowSimple form=new FormWindowSimple("NEXORA §6» §r"+VisualTheme.clean(title),information.toString());
+        for(Button b:actions){
+            StringBuilder text=new StringBuilder(VisualTheme.clean(b.name()));
+            for(String lore:b.lore())if(text.length()<260)text.append("\n§7").append(VisualTheme.clean(lore)).append("§r");
+            form.addButton(new ElementButton(text.toString()));
+        }
+        FormSession pending=new FormSession(form,actions);forms.put(p.getUniqueId(),pending);
+        getServer().getScheduler().scheduleDelayedTask(this,()->{
+            if(forms.get(p.getUniqueId())!=pending||!p.isOnline()||!p.isAlive())return;
+            if(foreignWindow(p)){forms.remove(p.getUniqueId(),pending);failedOpenCount++;p.sendMessage("§eЗакройте другой интерфейс и повторите команду.");return;}
+            pending.id=p.showFormWindow(form);
+            if(pending.id<0){forms.remove(p.getUniqueId(),pending);failedOpenCount++;p.sendMessage("§cНе удалось открыть форму. Повторите команду.");}
+            else {formCount++;note("form #"+pending.id+" "+VisualTheme.clean(title));}
+        },Math.max(3,settleDelay(p)));
+    }
+    @EventHandler public void formResponse(PlayerFormRespondedEvent e){
+        Player p=e.getPlayer();FormSession form=forms.get(p.getUniqueId());
+        if(form==null||form.id!=e.getFormID()||form.window!=e.getWindow())return;
+        forms.remove(p.getUniqueId(),form);
+        if(e.wasClosed()||!(e.getResponse() instanceof FormResponseSimple result))return;
+        int choice=result.getClickedButtonId();if(choice<0||choice>=form.actions.size())return;
+        Button button=form.actions.get(choice);formClicks++;note("form select slot "+button.slot());
+        getServer().getScheduler().scheduleDelayedTask(this,()->{
+            if(!p.isOnline()||!p.isAlive()||foreignWindow(p)||hasOpenOrPending(p))return;
+            try{button.action().accept(p);}catch(RuntimeException ex){getLogger().error("Form action failed",ex);p.sendMessage("§cОшибка меню.");}
+        },1);
     }
     private void rememberClose(Player p,int id){
         long now=System.currentTimeMillis();Deque<ClosedWindow> windows=recentClosed.computeIfAbsent(p.getUniqueId(),ignored->new ArrayDeque<>());
-        windows.removeIf(w->w.id()==id||w.expires()<now);windows.addLast(new ClosedWindow(id,now+6000,now+1200));
+        windows.removeIf(w->w.id()==id||w.expires()<now);windows.addLast(new ClosedWindow(id,now+8000,now+2200));
+        settleUntil.put(p.getUniqueId(),(long)getServer().getTick()+8);
         while(windows.size()>12)windows.removeFirst();
     }
     private Item icon(int id,int meta,String label,List<String> lore){return decorateItem(Item.get(id,meta,1),label,lore);}
@@ -128,7 +210,7 @@ public final class ChestUI extends PluginBase implements Listener {
         if(marked(p.getCursorInventory().getItem(0)))p.getCursorInventory().clear(0);
     }
     public boolean hasOpenOrPending(Player p){
-        Session s=sessions.get(p.getUniqueId());return s!=null&&(!s.closed||s.clicked);
+        Session s=sessions.get(p.getUniqueId());return forms.containsKey(p.getUniqueId())||s!=null&&(!s.closed||s.clicked);
     }
     private boolean foreignWindow(Player p){
         return p.formOpen||p.getTopWindow().filter(inv->inv!=p.getCraftingGrid()&&!(inv instanceof Menu)).isPresent();
@@ -154,17 +236,36 @@ public final class ChestUI extends PluginBase implements Listener {
     }
     public void open(Player p,String title,List<Button> buttons){
         if(!p.isOnline()||!p.isAlive())return;
+        if(formMode(p)){showForm(p,title,buttons);return;}
+        Session current=sessions.get(p.getUniqueId());
+        // Navigation does not close/reopen a chest. Refresh all 54 slots in the same window,
+        // new stack IDs, same window ID, no old close acknowledgement to race the next page.
+        if(current!=null&&!current.closed&&p.getLevel()==current.pos.level&&!foreignWindow(p)
+                &&p.distanceSquared(current.pos.first())<=64){
+            current.generation++;current.clicked=false;current.openedAt=System.currentTimeMillis();
+            current.window.replace(themed(p,title),buttons);
+            if(active(p)==current){current.window.sendContents(p);pageCount++;note("page #"+p.getWindowId(current.window)+" "+VisualTheme.clean(title));}
+            return;
+        }
         close(p);
-        if(foreignWindow(p)){failedOpenCount++;p.sendMessage("§eЗакройте обычный инвентарь и попробуйте ещё раз.");return;}
+        if(foreignWindow(p)){failedOpenCount++;p.sendMessage("§eЗакройте обычный инвентарь и попробуйте ещё раз. /uimode form — мобильное меню.");return;}
         Pos pos=findPosition(p);
-        if(pos==null){failedOpenCount++;p.sendMessage("§cДля меню нужно свободное место рядом. Перейдите на открытое место.");return;}
-        title=themed(p,title);
-        Menu m=new Menu(title,buttons);Session s=new Session(pos,m);sessions.put(p.getUniqueId(),s);
-        try{
-            p.dataPacket(chest(p,pos.first(),pos.meta()));p.dataPacket(chest(p,pos.second(),pos.meta()));
-            p.dataPacket(chestTag(pos.first(),pos.second(),true,title));p.dataPacket(chestTag(pos.second(),pos.first(),false,title));
-        }catch(Exception e){sessions.remove(p.getUniqueId(),s);restore(p,s);getLogger().error("Failed to prepare chest",e);return;}
-        scheduleOpen(p,s,0,8);
+        if(pos==null){failedOpenCount++;p.sendMessage("§cДля сундука нужно свободное место рядом. /uimode form — мобильное меню.");return;}
+        Menu m=new Menu(themed(p,title),buttons);Session session=new Session(pos,m);sessions.put(p.getUniqueId(),session);
+        getServer().getScheduler().scheduleDelayedTask(this,()->{
+            if(!p.isOnline()||sessions.get(p.getUniqueId())!=session||session.closed)return;
+            if(p.getLevel()!=pos.level||foreignWindow(p)||p.distanceSquared(pos.first())>64
+                ||!air(pos.level,pos.x,pos.y,pos.z)||!air(pos.level,pos.x+pos.dx,pos.y,pos.z+pos.dz)){
+                failedOpenCount++;close(p);p.sendMessage("§eНе удалось подготовить сундук. /uimode form — мобильное меню.");return;
+            }
+            try{
+                session.staged=true;
+                p.dataPacket(chest(p,pos.first(),pos.meta()));p.dataPacket(chest(p,pos.second(),pos.meta()));
+                String chestTitle=themed(p,"МЕНЮ");
+                p.dataPacket(chestTag(pos.first(),pos.second(),false,chestTitle));p.dataPacket(chestTag(pos.second(),pos.first(),true,chestTitle));
+            }catch(Exception e){sessions.remove(p.getUniqueId(),session);restore(p,session);getLogger().error("Failed to prepare chest",e);return;}
+            scheduleOpen(p,session,0,8);
+        },Math.max(1,settleDelay(p)));
     }
     private void scheduleOpen(Player p,Session s,int attempt,int delay){
         getServer().getScheduler().scheduleDelayedTask(this,()->{
@@ -176,7 +277,7 @@ public final class ChestUI extends PluginBase implements Listener {
             }
             if(p.addWindow(s.window)==-1){
                 if(attempt<2){scheduleOpen(p,s,attempt+1,4);return;}
-                failedOpenCount++;close(p);p.sendMessage("§cМеню не открылось. Закройте инвентарь и повторите команду.");
+                failedOpenCount++;close(p);p.sendMessage("§cМеню не открылось. /uimode form — мобильное меню.");
             }
         },delay);
     }
@@ -186,36 +287,73 @@ public final class ChestUI extends PluginBase implements Listener {
     }
     private BlockEntityDataPacket chestTag(Vector3 pos,Vector3 pair,boolean lead,String title)throws Exception{
         BlockEntityDataPacket b=new BlockEntityDataPacket();int x=pos.getFloorX(),y=pos.getFloorY(),z=pos.getFloorZ();
-        b.x=x;b.y=y;b.z=z;b.namedTag=NBTIO.write(new CompoundTag().putString("id",BlockEntity.CHEST).putInt("x",x).putInt("y",y).putInt("z",z).putString("CustomName",title).putInt("pairx",pair.getFloorX()).putInt("pairz",pair.getFloorZ()).putBoolean("pairlead",lead),ByteOrder.LITTLE_ENDIAN,true);return b;
+        b.x=x;b.y=y;b.z=z;b.namedTag=NBTIO.write(new CompoundTag().putString("id",BlockEntity.CHEST).putInt("x",x).putInt("y",y).putInt("z",z).putString("CustomName",title).putBoolean("isMovable",true).putBoolean("Findable",false).putInt("pairx",pair.getFloorX()).putInt("pairz",pair.getFloorZ()).putBoolean("pairlead",lead),ByteOrder.LITTLE_ENDIAN,true);return b;
+    }
+    private void lid(Player p,Session s,boolean opened){
+        if(!s.staged||!p.isOnline()||p.getLevel()!=s.pos.level)return;
+        for(Vector3 pos:List.of(s.pos.first(),s.pos.second())){
+            BlockEventPacket packet=new BlockEventPacket();packet.x=pos.getFloorX();packet.y=pos.getFloorY();packet.z=pos.getFloorZ();
+            packet.eventType=1;packet.eventData=opened?1:0;p.dataPacket(packet);
+        }
+    }
+    private void restoreLater(Player p,Session s){
+        getServer().getScheduler().scheduleDelayedTask(this,()->restore(p,s),4);
     }
     private void restore(Player p,Session s){
-        if(s.restored)return;s.restored=true;
+        if(s.restored||!s.staged)return;s.restored=true;
         if(!p.isOnline()||p.getLevel()!=s.pos.level)return;
+        // Never restore over a newer fake chest; all normal reopen paths are settled first.
+        Session newer=sessions.get(p.getUniqueId());
         for(Vector3 pos:List.of(s.pos.first(),s.pos.second())){
+            if(newer!=null&&newer!=s&&newer.staged&&!newer.closed&&(pos.equals(newer.pos.first())||pos.equals(newer.pos.second())))continue;
             UpdateBlockPacket b=new UpdateBlockPacket();b.blockRuntimeId=GlobalBlockPalette.getOrCreateRuntimeId(p.protocol,s.pos.level.getBlock(pos).getFullId());
             b.flags=UpdateBlockPacket.FLAG_ALL_PRIORITY;b.x=pos.getFloorX();b.y=pos.getFloorY();b.z=pos.getFloorZ();p.dataPacket(b);
             if(s.pos.level.getBlockEntityIfLoaded(pos) instanceof BlockEntitySpawnable real)real.spawnTo(p);
         }
     }
     public void close(Player p){
+        FormSession form=forms.remove(p.getUniqueId());
+        if(form!=null&&form.id>=0&&p.formOpen)p.closeFormWindows();
         Session s=sessions.get(p.getUniqueId());if(s==null)return;
         s.clicked=false;s.closed=true;
         if(p.getWindowId(s.window)>=0)p.removeWindow(s.window);
-        sessions.remove(p.getUniqueId(),s);restore(p,s);cleanup(p);
+        else if(s.staged){
+            settleUntil.put(p.getUniqueId(),(long)getServer().getTick()+6);restoreLater(p,s);
+        }
+        sessions.remove(p.getUniqueId(),s);cleanup(p);
     }
     private void click(Player p,Session s,int slot){
         if(s==null||s.closed||s.clicked)return;Button b=s.window.buttons.get(slot);if(b==null||b.action()==null)return;
-        s.clicked=true;clickCount++;
+        s.clicked=true;clickCount++;int generation=s.generation;
+        note("select #"+p.getWindowId(s.window)+" slot "+slot+" "+VisualTheme.clean(b.name()));
         getServer().getScheduler().scheduleDelayedTask(this,()->{
-            if(!p.isOnline()||!p.isAlive()||sessions.get(p.getUniqueId())!=s)return;
-            close(p);try{b.action().accept(p);}catch(RuntimeException e){getLogger().error("Menu action failed",e);p.sendMessage("§cОшибка меню.");}
+            if(!p.isOnline()||!p.isAlive()||sessions.get(p.getUniqueId())!=s||s.generation!=generation)return;
+            if(s.closed){sessions.remove(p.getUniqueId(),s);s.clicked=false;}
+            try{b.action().accept(p);}catch(RuntimeException e){getLogger().error("Menu action failed",e);p.sendMessage("§cОшибка меню.");}
+            // A navigation callback refreshes the same window. Non-navigation actions may
+            // explicitly close, teleport or open a genuine inventory; otherwise close after a bounded wait.
+            getServer().getScheduler().scheduleDelayedTask(this,()->{
+                if(sessions.get(p.getUniqueId())==s&&s.generation==generation&&s.clicked)close(p);
+            },24);
         },2);
     }
     private Session active(Player p){
-        Session s=sessions.get(p.getUniqueId());return s!=null&&!s.closed&&p.getWindowId(s.window)>=0&&p.getTopWindow().orElse(null)==s.window?s:null;
+        Session s=sessions.get(p.getUniqueId());
+        if(s==null||s.closed||p.formOpen)return null;
+        int window=p.getWindowId(s.window);
+        if(window<0||p.getWindowById(window)!=s.window)return null;
+        Inventory top=p.getTopWindow().orElse(null);
+        return top==null||top==s.window||top==p.getCraftingGrid()?s:null;
+    }
+    @EventHandler(priority=EventPriority.LOWEST,ignoreCancelled=true)
+    public void openForeign(InventoryOpenEvent e){
+        Player player=e.getPlayer();Inventory inv=e.getInventory();
+        if(!(inv instanceof Menu)&&inv!=player.getCraftingGrid()&&(inv instanceof ContainerInventory||inv instanceof PlayerEnderChestInventory))
+            if(sessions.containsKey(player.getUniqueId()))close(player);
     }
     private int actionSlot(Player p,Session s,ItemStackRequestAction a){
-        boolean allowMissing=System.currentTimeMillis()-s.openedAt>=150;
+        boolean allowMissing=p.protocol<ProtocolInfo.v1_26_40||
+                s.generation==0&&System.currentTimeMillis()-s.openedAt>=250&&settleDelay(p)==0;
         return MenuInput.select(a,slot->{Item item=s.window.getItem(slot);return marked(item)?item.getStackNetId():-1;},allowMissing,p.getCursorInventory().getItem(0).isNull());
     }
     private void rejectRequests(Player p,Session s,List<ItemStackRequest> requests){
@@ -229,9 +367,12 @@ public final class ChestUI extends PluginBase implements Listener {
                 int slot=actionSlot(p,s,action);if(slot>=0){click(p,s,slot);if(s.clicked)break;}
             }
         }
-        if(!response.entries.isEmpty())p.dataPacket(response);
-        // No contents ever change. ERROR instructs the client to undo the attempted move.
-        if(!s.clicked)s.window.sendContents(p);
+        // The native handler also resyncs the actor/cursor before ERROR; do likewise
+        // without ever applying the client request to an actual inventory.
+        if(!response.entries.isEmpty()){
+            p.getCursorInventory().sendContents(p);p.getInventory().sendContents(p);
+            s.window.sendContents(p);p.dataPacket(response);
+        }
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void stack(ItemStackRequestActionEvent e){
@@ -245,22 +386,27 @@ public final class ChestUI extends PluginBase implements Listener {
             Deque<ClosedWindow> closed=recentClosed.get(p.getUniqueId());long now=System.currentTimeMillis();
             if(closed!=null){closed.removeIf(w->w.expires()<now);if(closed.isEmpty()){recentClosed.remove(p.getUniqueId(),closed);closed=null;}}
             ClosedWindow last=closed==null?null:closed.peekLast();
-            // Duplicate acknowledgements can arrive as -1 on modern mobile clients.
-            // Never intercept real container close packets or ordinary inventory -1.
-            boolean noForeign=!foreignWindow(p);
-            if(last!=null&&noForeign&&((closed.stream().anyMatch(w->w.id()==packet.windowId)&&p.getWindowById(packet.windowId)==null)
-                    ||(packet.windowId==-1&&now<last.recentUntil()&&(packet.wasServerInitiated||packet.type==ContainerType.CONTAINER&&active(p)==null)))){
-                ackCount++;e.setCancelled(true);return;
-            }
             Session current=active(p);
-            if(current!=null&&packet.wasServerInitiated&&(packet.windowId==p.getWindowId(current.window)
-                  ||packet.windowId==-1&&packet.type==ContainerType.CONTAINER)){
-                ackCount++;e.setCancelled(true);current.silentClose=true;rememberClose(p,p.getWindowId(current.window));
-                // Remove the server's window without echoing a response to an acknowledgement.
-                p.removeWindow(current.window);return;
+            // Any exact stale fake window ID is safe to suppress even if a real/new form is open.
+            if(last!=null&&closed.stream().anyMatch(w->w.id()==packet.windowId)&&p.getWindowById(packet.windowId)==null){
+                ackCount++;e.setCancelled(true);note("old close #"+packet.windowId);return;
+            }
+            // Mobile sends late -1 with CONTAINER and without server flag. Quarantine that
+            // ambiguous acknowledgement during transition; never close the new fake page with it.
+            if(last!=null&&packet.windowId==-1&&now<last.recentUntil()&&!foreignWindow(p)
+                 &&(packet.wasServerInitiated||packet.type==ContainerType.CONTAINER||packet.type==ContainerType.NONE)){
+                ackCount++;ambiguousCloseCount++;e.setCancelled(true);note("late -1 suppressed");return;
+            }
+            if(current!=null&&packet.windowId==p.getWindowId(current.window)){
+                e.setCancelled(true);
+                // Client's actual close: if it is an acknowledgement, silently remove it;
+                // otherwise send one server-initiated close, not Nukkit's false response.
+                current.silentClose=packet.wasServerInitiated;
+                rememberClose(p,p.getWindowId(current.window));p.removeWindow(current.window);return;
             }
             if(current!=null&&packet.windowId==-1&&packet.type==ContainerType.CONTAINER){
-                e.setCancelled(true);p.removeWindow(current.window);return;
+                e.setCancelled(true);current.silentClose=packet.wasServerInitiated;
+                rememberClose(p,p.getWindowId(current.window));p.removeWindow(current.window);return;
             }
             return;
         }
@@ -289,10 +435,10 @@ public final class ChestUI extends PluginBase implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void inventoryClick(InventoryClickEvent e){if(e.getInventory() instanceof Menu m){e.setCancelled(true);Session s=active(e.getPlayer());if(s!=null&&s.window==m)click(e.getPlayer(),s,e.getSlot());}}
     @EventHandler public void drop(PlayerDropItemEvent e){if(marked(e.getItem()))e.setCancelled(true);}
-    @EventHandler public void quit(PlayerQuitEvent e){sessions.remove(e.getPlayer().getUniqueId());recentClosed.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void quit(PlayerQuitEvent e){sessions.remove(e.getPlayer().getUniqueId());forms.remove(e.getPlayer().getUniqueId());recentClosed.remove(e.getPlayer().getUniqueId());settleUntil.remove(e.getPlayer().getUniqueId());}
     @EventHandler(ignoreCancelled=true) public void teleport(PlayerTeleportEvent e){close(e.getPlayer());}
     @EventHandler public void death(PlayerDeathEvent e){close(e.getEntity());}
-    @Override public void onDisable(){for(Player p:getServer().getOnlinePlayers().values())close(p);sessions.clear();recentClosed.clear();}
+    @Override public void onDisable(){for(Player p:getServer().getOnlinePlayers().values())close(p);sessions.clear();forms.clear();recentClosed.clear();settleUntil.clear();}
     public static String theme(String title){
         String text=VisualTheme.clean(title);
         if(text.startsWith("NEXORA"))text=text.substring(6).replaceFirst("^\\s*[•|»│]\\s*", "").trim();
@@ -340,12 +486,21 @@ public final class ChestUI extends PluginBase implements Listener {
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         if(cmd.getName().equalsIgnoreCase("uiadmin")){
             if(sender instanceof Player){sender.sendMessage("§cТолько консоль.");return true;}
-            sender.sendMessage("NEXORA UI 0.7: opens="+openedCount+", selections="+clickCount+", stackRequests="+requestCount+
-                ", closeAcks="+ackCount+", failedOpens="+failedOpenCount+", sessions="+sessions.size());
+            sender.sendMessage("NEXORA UI 0.8: opens="+openedCount+", selections="+clickCount+", stackRequests="+requestCount+
+                ", closeAcks="+ackCount+", failedOpens="+failedOpenCount+", pageReplaces="+pageCount+", forms="+formCount+
+                ", formSelections="+formClicks+", lateMinusAck="+ambiguousCloseCount+", sessions="+sessions.size());
+            if(args.length>0&&args[0].equalsIgnoreCase("trace"))for(String line:trace)sender.sendMessage(line);
             return true;
         }
         if(!(sender instanceof Player p))return true;
         String name=cmd.getName();
+        if(name.equals("uimode")){
+            if(args.length!=1||!Set.of("chest","form").contains(args[0].toLowerCase(Locale.ROOT))){
+                p.sendMessage("§6Меню: §f"+(formMode(p)?"мобильная форма":"двойной сундук")+" §7| /uimode form | /uimode chest");return true;
+            }
+            try{close(p);String mode=args[0].toLowerCase(Locale.ROOT);setMode(p,mode);p.sendMessage("§aРежим сохранён: "+(mode.equals("form")?"мобильная форма":"двойной сундук")+". Откройте /menu.");}
+            catch(IOException e){p.sendMessage("§cНе удалось сохранить режим.");}return true;
+        }
         if(name.equals("top")){top(p,args.length==1&&args[0].equalsIgnoreCase("kills"));return true;}
         if(name.equals("profile")){
             var core=(ru.nexora.nukkit.NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");
@@ -376,7 +531,8 @@ public final class ChestUI extends PluginBase implements Listener {
                 new Button(22,340,"§bПутеводитель",command("guide"),"§7Подсказки по игре"),
                 new Button(31,368,"§bЗапросы телепортации",command("tptoggle"),"§7Нажми: разрешить / запретить TPA"),
                 new Button(24,339,"§aПравила",command("rules"),"§7Правила честной игры"),
-                new Button(39,399,"§6Иконки ресурс-пака",command("uistyle"),"§7Нажми: включить / выключить","§7Если появляются квадраты")
+                new Button(39,399,"§6Иконки ресурс-пака",command("uistyle"),"§7Нажми: включить / выключить","§7Если появляются квадраты"),
+                new Button(41,54,"§dРежим меню",command(formMode(p)?"uimode chest":"uimode form"),"§7Сундук / мобильная форма")
             ));return true;
         }
         if(name.equals("guide")){
@@ -391,6 +547,11 @@ public final class ChestUI extends PluginBase implements Listener {
                 new Button(34,130,"§dДонат и кейсы",command("donate"),"§7NXCoins и бесплатные ключи"),
                 new Button(40,339,"§fПолезные команды",null,"§7/spawn • /home • /sethome","§7/tpa • /back • /warps","§7/pay • /balance • /report")
             ));return true;
+        }
+        if(args.length==1&&args[0].equalsIgnoreCase("list")){
+            p.sendMessage("§6NEXORA §7| /menu economy • adventure • rewards • travel");
+            p.sendMessage("§7/shop • /buyer • /donorgear • /cases • /casewarp • /uimode form");
+            return true;
         }
         String section=args.length==0?"":args[0].toLowerCase(Locale.ROOT);
         switch(section){
@@ -417,6 +578,7 @@ public final class ChestUI extends PluginBase implements Listener {
                 link(p,22,388,15,"§6Подарок дня","daily","§7Ежедневная награда"),
                 link(p,24,264,27,"§dДонат","donate","§7Валюта и предметы"),
                 link(p,34,276,6,"§6Донат-экипировка","donorgear","§7Мечи, броня, зелья, талисманы"),
+                link(p,40,130,14,"§dАллея кейсов","casewarp","§7Телепорт к физическим кейсам"),
                 link(p,30,54,26,"§eКиты","kit","§7Бесплатные наборы"),
                 link(p,32,340,4,"§dСпособности","perks","§7Бонусы привилегий")));
             case "travel" -> open(p,"ПУТЕШЕСТВИЯ",List.of(
@@ -425,7 +587,8 @@ public final class ChestUI extends PluginBase implements Listener {
                 link(p,22,368,20,"§aRTP","rtp","§7Случайная телепортация"),
                 link(p,24,345,20,"§bВарпы","warps","§7Общественные точки"),
                 link(p,30,381,9,"§bДома","homes","§7Личные точки"),
-                link(p,32,340,12,"§eПутеводитель","guide","§7Как начать игру")));
+                link(p,32,340,12,"§eПутеводитель","guide","§7Как начать игру"),
+                link(p,34,130,14,"§dАллея кейсов","casewarp","§7Телепорт к физическим кейсам")));
             default -> open(p,"ГЛАВНОЕ МЕНЮ",List.of(
                 heading(p,399,0,"ДОБРО ПОЖАЛОВАТЬ","§7NEXORA • GRIEF","§7Выбери направление"),
                 link(p,11,266,1,"§6§lЭКОНОМИКА","menu economy","§7Магазин, аукцион, скупщик"),
@@ -442,6 +605,7 @@ public final class ChestUI extends PluginBase implements Listener {
                 link(p,40,368,20,"§aRTP","rtp"),
                 link(p,42,399,29,"§6Топ игроков","top"),
                 link(p,45,347,19,"§7Настройки","settings"),
+                link(p,47,130,14,"§dАллея кейсов","casewarp","§7К трём физическим кейсам"),
                 link(p,49,399,0,"§dНа спавн","spawn"),
                 link(p,50,54,26,"§eКиты","kit")));
         }
