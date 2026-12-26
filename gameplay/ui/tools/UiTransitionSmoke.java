@@ -96,6 +96,34 @@ public final class UiTransitionSmoke extends PluginBase {
   require(packet(close).isCancelled(),"explicit fake close fell through");
   require(player.getWindowId(next)<0,"explicit close failed");
   require(player.packets.subList(before,player.packets.size()).stream().noneMatch(p->p instanceof ContainerClosePacket c&&c.windowId==current&&!c.wasServerInitiated),"false response emitted");
+  open("GHOST FIRST");
+  later(22,()->{
+    Inventory ghost=menu();int ghostId=player.getWindowId(ghost);
+    // Client has closed the visible chest but no close packet reached us.
+    // A brand new independent open must NOT only replace invisible contents.
+    open("FRESH SECOND");
+    later(22,()->{
+      Inventory fresh=menu();require(fresh!=ghost&&player.getWindowId(fresh)!=ghostId,"independent open kept invisible ghost");
+      require(player.getWindowId(ghost)<0,"old ghost remains registered");
+      packet(new CommandRequestPacket());require(!ui.hasOpenOrPending(player)&&player.getWindowId(fresh)<0,"network command failed to reset ghost");
+      open("FRESH THIRD");
+      later(32,()->{
+        Inventory third=menu();
+        ContainerClosePacket ambiguous=new ContainerClosePacket();ambiguous.windowId=-1;ambiguous.type=ContainerType.NONE;ambiguous.wasServerInitiated=false;
+        require(packet(ambiguous).isCancelled(),"manual -1 NONE not consumed");
+        require(!ui.hasOpenOrPending(player)&&player.getWindowId(third)<0,"manual -1 NONE left ghost");
+        open("FRESH FOURTH");
+        later(22,()->{
+          Inventory fourth=menu();require(fourth!=third,"fourth open failed");
+          packet(new CommandRequestPacket());require(!ui.hasOpenOrPending(player),"command reset failed second time");
+          getLogger().info("UI081_REOPEN_PASS: absent close, independent open, command reset, manual -1 NONE and repeat reopen");
+          formStart();
+        });
+      });
+    });
+  });
+ }
+ private void formStart(){
   ui.onCommand(player,getServer().getCommandMap().getCommand("uimode"),"uimode",new String[]{"form"});
   ui.open(player,"FORM PAGE ONE",List.of(new ChestUI.Button(22,339,"FIRST BUTTON",q->{
      selections++;ui.open(q,"FORM PAGE TWO",List.of(new ChestUI.Button(22,340,"SECOND BUTTON",v->selections++)));

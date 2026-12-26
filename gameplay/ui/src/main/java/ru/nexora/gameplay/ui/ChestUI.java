@@ -131,7 +131,7 @@ public final class ChestUI extends PluginBase implements Listener {
             if(Files.exists(modeFile))try(Reader r=Files.newBufferedReader(modeFile)){viewModes.load(r);}
         }catch(IOException e){getLogger().warning("Menu preferences could not be loaded: "+e.getMessage());}
         getServer().getPluginManager().registerEvents(this,this);
-        getServer().getLogger().info("NEXORA UI 0.8: in-place double chest pages, close quarantine, native Bedrock fallback");
+        getServer().getLogger().info("NEXORA UI 0.8.1: independent reopen, stale close recovery, native Bedrock fallback");
     }
     private boolean formMode(Player p){return "form".equals(viewModes.getProperty(p.getUniqueId().toString()));}
     private void setMode(Player p,String mode)throws IOException{
@@ -240,13 +240,14 @@ public final class ChestUI extends PluginBase implements Listener {
         Session current=sessions.get(p.getUniqueId());
         // Navigation does not close/reopen a chest. Refresh all 54 slots in the same window,
         // new stack IDs, same window ID, no old close acknowledgement to race the next page.
-        if(current!=null&&!current.closed&&p.getLevel()==current.pos.level&&!foreignWindow(p)
+        if(current!=null&&current.clicked&&!current.closed&&p.getLevel()==current.pos.level&&!foreignWindow(p)
                 &&p.distanceSquared(current.pos.first())<=64){
             current.generation++;current.clicked=false;current.openedAt=System.currentTimeMillis();
             current.window.replace(themed(p,title),buttons);
             if(active(p)==current){current.window.sendContents(p);pageCount++;note("page #"+p.getWindowId(current.window)+" "+VisualTheme.clean(title));}
             return;
         }
+        if(current!=null&&!current.closed)note("fresh open replaces #"+p.getWindowId(current.window));
         close(p);
         if(foreignWindow(p)){failedOpenCount++;p.sendMessage("§eЗакройте обычный инвентарь и попробуйте ещё раз. /uimode form — мобильное меню.");return;}
         Pos pos=findPosition(p);
@@ -382,6 +383,16 @@ public final class ChestUI extends PluginBase implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void packet(DataPacketReceiveEvent e){
         Player p=e.getPlayer();
+        // A genuine network command is issued from chat/gameplay, not by an in-menu
+        // server callback. Tear down a ghost session before dispatching that command.
+        // This also handles clients that never deliver a close packet.
+        if(e.getPacket() instanceof CommandRequestPacket&&sessions.containsKey(p.getUniqueId())){
+            note("network command resets stale chest");close(p);return;
+        }
+        if(e.getPacket() instanceof InteractPacket interaction&&interaction.action==InteractPacket.ACTION_OPEN_INVENTORY
+                &&sessions.containsKey(p.getUniqueId())){
+            note("normal inventory resets fake chest");close(p);return;
+        }
         if(e.getPacket() instanceof ContainerClosePacket packet){
             Deque<ClosedWindow> closed=recentClosed.get(p.getUniqueId());long now=System.currentTimeMillis();
             if(closed!=null){closed.removeIf(w->w.expires()<now);if(closed.isEmpty()){recentClosed.remove(p.getUniqueId(),closed);closed=null;}}
@@ -391,10 +402,13 @@ public final class ChestUI extends PluginBase implements Listener {
             if(last!=null&&closed.stream().anyMatch(w->w.id()==packet.windowId)&&p.getWindowById(packet.windowId)==null){
                 ackCount++;e.setCancelled(true);note("old close #"+packet.windowId);return;
             }
-            // Mobile sends late -1 with CONTAINER and without server flag. Quarantine that
-            // ambiguous acknowledgement during transition; never close the new fake page with it.
+            note("rx close #"+packet.windowId+" type="+packet.type+" flag="+packet.wasServerInitiated+
+                    " active="+(current==null?"none":p.getWindowId(current.window)));
+            // A late ambiguous ACK is only quarantined just after a fresh window opens.
+            // Never ignore an ordinary manual close for the whole old 2.2-second interval.
+            boolean ambiguous=packet.windowId==-1&&(packet.type==ContainerType.CONTAINER||packet.type==ContainerType.NONE);
             if(last!=null&&packet.windowId==-1&&now<last.recentUntil()&&!foreignWindow(p)
-                 &&(packet.wasServerInitiated||packet.type==ContainerType.CONTAINER||packet.type==ContainerType.NONE)){
+                 &&(packet.wasServerInitiated||ambiguous&&(current==null||now-current.openedAt<500))){
                 ackCount++;ambiguousCloseCount++;e.setCancelled(true);note("late -1 suppressed");return;
             }
             if(current!=null&&packet.windowId==p.getWindowId(current.window)){
@@ -404,7 +418,7 @@ public final class ChestUI extends PluginBase implements Listener {
                 current.silentClose=packet.wasServerInitiated;
                 rememberClose(p,p.getWindowId(current.window));p.removeWindow(current.window);return;
             }
-            if(current!=null&&packet.windowId==-1&&packet.type==ContainerType.CONTAINER){
+            if(current!=null&&packet.windowId==-1&&(ambiguous||packet.type==ContainerType.INVENTORY)){
                 e.setCancelled(true);current.silentClose=packet.wasServerInitiated;
                 rememberClose(p,p.getWindowId(current.window));p.removeWindow(current.window);return;
             }
@@ -486,7 +500,7 @@ public final class ChestUI extends PluginBase implements Listener {
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         if(cmd.getName().equalsIgnoreCase("uiadmin")){
             if(sender instanceof Player){sender.sendMessage("§cТолько консоль.");return true;}
-            sender.sendMessage("NEXORA UI 0.8: opens="+openedCount+", selections="+clickCount+", stackRequests="+requestCount+
+            sender.sendMessage("NEXORA UI 0.8.1: opens="+openedCount+", selections="+clickCount+", stackRequests="+requestCount+
                 ", closeAcks="+ackCount+", failedOpens="+failedOpenCount+", pageReplaces="+pageCount+", forms="+formCount+
                 ", formSelections="+formClicks+", lateMinusAck="+ambiguousCloseCount+", sessions="+sessions.size());
             if(args.length>0&&args[0].equalsIgnoreCase("trace"))for(String line:trace)sender.sendMessage(line);
@@ -495,8 +509,9 @@ public final class ChestUI extends PluginBase implements Listener {
         if(!(sender instanceof Player p))return true;
         String name=cmd.getName();
         if(name.equals("uimode")){
+            if(args.length==1&&args[0].equalsIgnoreCase("reset")){close(p);p.sendMessage("§aОкно сброшено. Откройте /menu.");return true;}
             if(args.length!=1||!Set.of("chest","form").contains(args[0].toLowerCase(Locale.ROOT))){
-                p.sendMessage("§6Меню: §f"+(formMode(p)?"мобильная форма":"двойной сундук")+" §7| /uimode form | /uimode chest");return true;
+                p.sendMessage("§6Меню: §f"+(formMode(p)?"мобильная форма":"двойной сундук")+" §7| /uimode form | /uimode chest | /uimode reset");return true;
             }
             try{close(p);String mode=args[0].toLowerCase(Locale.ROOT);setMode(p,mode);p.sendMessage("§aРежим сохранён: "+(mode.equals("form")?"мобильная форма":"двойной сундук")+". Откройте /menu.");}
             catch(IOException e){p.sendMessage("§cНе удалось сохранить режим.");}return true;
