@@ -83,7 +83,7 @@ public final class NexoraPlugin extends PluginBase {
             getServer().getScheduler().scheduleRepeatingTask(this, () -> {
                 for (Player online : getServer().getOnlinePlayers().values()) refreshPlayerHud(online);
             }, 200);
-            getLogger().info("NEXORA Foundation 0.3 enabled on Nukkit-MOT.");
+            getLogger().info("NEXORA Foundation 0.4 enabled on Nukkit-MOT.");
         } catch (Exception exception) {
             acceptingAsyncCallbacks = false;
             getLogger().error("NEXORA failed to initialize; disabling plugin: " + exception);

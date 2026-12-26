@@ -7,3 +7,5 @@ include("gameplay:donate")
 include("gameplay:essentials")
 
 include("gameplay:quests", "gameplay:spawn")
+
+include("gameplay:hunt", "gameplay:npcs")

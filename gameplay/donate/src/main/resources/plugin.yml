@@ -1,6 +1,6 @@
 name: NEXORA_Donate
 main: ru.nexora.gameplay.donate.DonatePlugin
-version: "0.3.0"
+version: "0.4.0"
 api: ["1.0.0"]
 depend: [NEXORA, NEXORA_UI]
 commands:
@@ -13,6 +13,9 @@ commands:
   cases:
     description: Кейсы за игровые ключи
     usage: /cases
+  daily:
+    description: Ежедневный подарок
+    usage: /daily [claim]
   nexcoins:
     description: Баланс донат-коинов
     usage: /nexcoins

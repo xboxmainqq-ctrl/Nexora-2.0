@@ -44,6 +44,29 @@ class GameplayRepositoryTest {
    assertThrows(ExecutionException.class,()->game.openCase(id).get());
   }
  }
+ @Test void caseVariantsDeductExactCostAndKeepHistory()throws Exception{
+  try(var db=new SqliteDatabaseService(temp.resolve("case-types.db"))){
+   migrate(db);UUID id=UUID.randomUUID();var profiles=new PlayerRepository(db);profiles.loadOrCreate(id,"Hunter").get();
+   var game=new GameplayRepository(db,bound->99);
+   game.grant(id,0,6).get();assertEquals("1000 монет",game.openCase(id,GameplayRepository.CaseType.TREASURY).get().message());
+   assertEquals(4,game.wallet(id).get().keys());assertEquals(1000,profiles.find(id).get().orElseThrow().balance());
+   assertTrue(game.openCase(id,GameplayRepository.CaseType.PRIVILEGE).get().rankChanged());
+   assertEquals("hero",new RankRepository(db).find(id).get().orElseThrow().rankKey());assertEquals(0,game.wallet(id).get().keys());
+   assertThrows(ExecutionException.class,()->game.openCase(id,GameplayRepository.CaseType.TREASURY).get());
+   var history=game.caseHistory(id).get();assertEquals(2,history.size());assertEquals("PRIVILEGE",history.get(0).type());assertEquals("TREASURY",history.get(1).type());
+   game.grant(id,0,4).get();assertFalse(game.openCase(id,GameplayRepository.CaseType.PRIVILEGE).get().rankChanged());assertEquals(45,game.wallet(id).get().coins());
+  }
+ }
+ @Test void dailyGiftIsAtomicAndDoesNotPolluteCaseHistory()throws Exception{
+  Path file=temp.resolve("daily.db");UUID id=UUID.randomUUID();
+  try(var db=new SqliteDatabaseService(file)){
+   migrate(db);new PlayerRepository(db).loadOrCreate(id,"Daily").get();var game=new GameplayRepository(db);
+   assertFalse(game.dailyClaimed(id).get());game.claimDaily(id).get();assertTrue(game.dailyClaimed(id).get());
+   assertThrows(ExecutionException.class,()->game.claimDaily(id).get());assertEquals(2,game.wallet(id).get().coins());
+   assertEquals(100,new PlayerRepository(db).find(id).get().orElseThrow().balance());assertTrue(game.caseHistory(id).get().isEmpty());
+  }
+  try(var db=new SqliteDatabaseService(file)){migrate(db);var game=new GameplayRepository(db);assertTrue(game.dailyClaimed(id).get());assertThrows(ExecutionException.class,()->game.claimDaily(id).get());}
+ }
  @Test void cosmeticBuyAndClaimAreSingleUse()throws Exception{
   try(var db=new SqliteDatabaseService(temp.resolve("cosmetic.db"))){
    migrate(db);UUID id=UUID.randomUUID();new PlayerRepository(db).loadOrCreate(id,"Cosmetic").get();var game=new GameplayRepository(db);

@@ -34,6 +34,9 @@ public final class ChestUI extends PluginBase implements Listener {
     private record Pos(Level level,int x,int y,int z){}
     private static final String MARK="nexora_ui_button";
     private final Map<UUID,Session> sessions=new HashMap<>();
+    // Nukkit may reply a second time to an acknowledgement for a server-closed window.
+    private record ClosedWindow(int id,long expires){}
+    private final Map<UUID,ClosedWindow> recentClosed=new HashMap<>();
     private static final class Session {final Pos pos; final Menu window;boolean closed,clicked;Session(Pos p,Menu m){pos=p;window=m;}}
     private final class Menu extends ContainerInventory {
         private final String label;private final Map<Integer,Button> buttons=new HashMap<>();
@@ -53,7 +56,11 @@ public final class ChestUI extends PluginBase implements Listener {
             Session s=sessions.get(p.getUniqueId());if(s==null||s.window!=this)return;
             viewers.add(p);ContainerOpenPacket pk=new ContainerOpenPacket();pk.windowId=p.getWindowId(this);pk.type=getType().getNetworkType();pk.x=s.pos.x;pk.y=s.pos.y;pk.z=s.pos.z;p.dataPacket(pk);sendContents(p);
         }
-        @Override public void onClose(Player p){super.onClose(p);Session s=sessions.get(p.getUniqueId());if(s!=null&&s.window==this){s.closed=true;restore(p,s);cleanup(p);}}
+        @Override public void onClose(Player p){
+            int id=p.getWindowId(this);
+            if(id>=0&&p.getClosingWindowId()!=id&&p.getClosingWindowId()!=Integer.MAX_VALUE)
+                recentClosed.put(p.getUniqueId(),new ClosedWindow(id,System.currentTimeMillis()+3000));
+            super.onClose(p);Session s=sessions.get(p.getUniqueId());if(s!=null&&s.window==this){s.closed=true;restore(p,s);cleanup(p);}}
     }
     @Override public void onEnable(){getServer().getPluginManager().registerEvents(this,this);}
     private Item icon(int id,int meta,String label,List<String> lore){
@@ -112,6 +119,15 @@ public final class ChestUI extends PluginBase implements Listener {
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void packet(DataPacketReceiveEvent e){
+        if(e.getPacket() instanceof ContainerClosePacket packet){
+            Player p=e.getPlayer();ClosedWindow last=recentClosed.get(p.getUniqueId());
+            if(last!=null){
+                if(last.expires()<System.currentTimeMillis())recentClosed.remove(p.getUniqueId(),last);
+                else if(last.id()==packet.windowId&&p.getWindowById(packet.windowId)==null){
+                    recentClosed.remove(p.getUniqueId(),last);e.setCancelled(true);
+                }
+            }return;
+        }
         if(!(e.getPacket() instanceof InventoryTransactionPacket packet))return;Session s=active(e.getPlayer());if(s==null)return;
         if(packet.transactionType!=InventoryTransactionPacket.TYPE_NORMAL&&packet.transactionType!=InventoryTransactionPacket.TYPE_MISMATCH)return;
         e.setCancelled(true);int wid=e.getPlayer().getWindowId(s.window);
@@ -126,10 +142,10 @@ public final class ChestUI extends PluginBase implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void inventoryClick(InventoryClickEvent e){if(e.getInventory() instanceof Menu m){e.setCancelled(true);Session s=active(e.getPlayer());if(s!=null&&s.window==m)click(e.getPlayer(),s,e.getSlot());}}
     @EventHandler public void drop(PlayerDropItemEvent e){if(marked(e.getItem()))e.setCancelled(true);}
-    @EventHandler public void quit(PlayerQuitEvent e){sessions.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void quit(PlayerQuitEvent e){sessions.remove(e.getPlayer().getUniqueId());recentClosed.remove(e.getPlayer().getUniqueId());}
     @EventHandler public void teleport(PlayerTeleportEvent e){close(e.getPlayer());}
     @EventHandler public void death(PlayerDeathEvent e){close(e.getEntity());}
-    @Override public void onDisable(){for(Player p:getServer().getOnlinePlayers().values())close(p);sessions.clear();}
+    @Override public void onDisable(){for(Player p:getServer().getOnlinePlayers().values())close(p);sessions.clear();recentClosed.clear();}
     public static String theme(String title){
         String text=title.replaceAll("§[0-9a-fk-orA-FK-OR]", "").replace("✦","").trim();
         if(text.startsWith("NEXORA"))text=text.substring(6).replaceFirst("^\\s*[•|]\\s*", "").trim();
@@ -188,7 +204,9 @@ public final class ChestUI extends PluginBase implements Listener {
                 new Button(14,296,"§aФермер",command("farmer"),"§7Урожай и награды"),
                 new Button(16,54,"§eКиты",command("kit"),"§7Бесплатные наборы"),
                 new Button(20,340,"§dКвесты",command("quests"),"§7Начни свою историю"),
-                new Button(22,130,"§dКейсы",command("cases"),"§7Бесплатные ключи"),
+                new Button(21,276,"§cPvE • Охота",command("hunt"),"§7Контракты и бестиарий"),
+                new Button(22,130,"§dКейсы",command("cases"),"§7Три вида кейсов"),
+                new Button(23,388,"§6Подарок дня",command("daily"),"§7Ежедневная награда"),
                 new Button(24,264,"§dДонат",command("donate"),"§7Валюта и предметы"),
                 new Button(28,276,"§cPvP",command("pvprules"),"§7Боевой режим"),
                 new Button(30,345,"§bКланы",command("clan"),"§7Управление кланом"),

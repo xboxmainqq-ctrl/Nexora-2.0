@@ -10,10 +10,17 @@ import java.security.SecureRandom;
 public final class GameplayRepository {
  public record Wallet(long coins,long keys,int crops,int claimed,Map<String,Boolean> cosmetics){}
  public record Reward(String message,boolean rankChanged){}
+ public record CaseEntry(String type,String reward,String date){}
+ public enum CaseType {
+  CLASSIC(1), TREASURY(2), PRIVILEGE(4);
+  public final int cost;
+  CaseType(int cost){this.cost=cost;}
+ }
  private static final int[] GOALS={16,64,160}, MONEY={50,200,600}, COINS={3,8,15}, KEYS={1,1,2};
  private static final List<String> DONORS=List.of("default","vip","premium","hero","elite","overlord","legend","phantom","titan","divine","nexus");
- private final DatabaseService db;private final SecureRandom rng=new SecureRandom();
- public GameplayRepository(DatabaseService db){this.db=db;}
+ private final DatabaseService db;private final java.util.function.IntUnaryOperator rng;
+ public GameplayRepository(DatabaseService db){this(db,new SecureRandom()::nextInt);}
+ GameplayRepository(DatabaseService db,java.util.function.IntUnaryOperator rng){this.db=db;this.rng=rng;}
  @FunctionalInterface private interface Work<T>{T run(Connection c)throws Exception;}
  private <T> CompletableFuture<T> transaction(Work<T> work){
   CompletableFuture<T> result=new CompletableFuture<>();
@@ -67,17 +74,24 @@ public final class GameplayRepository {
   if(coins<0||keys<0||coins>1000000||keys>10000||coins+keys==0)return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid grant"));
   return transaction(c->{change(c,id,coins,keys);return null;});
  }
- public CompletableFuture<Reward> openCase(UUID id){return transaction(c->{
-  change(c,id,0,-1);int roll=rng.nextInt(100);String reward;boolean rank=false;String token="CASE:"+UUID.randomUUID();
-  if(roll<50){normal(c,id,100,token);reward="100 монет";}
-  else if(roll<75){change(c,id,15,0);reward="15 NXCoins";}
-  else if(roll<90){normal(c,id,300,token);reward="300 монет";}
+ public CompletableFuture<Reward> openCase(UUID id){return openCase(id,CaseType.CLASSIC);}
+ public CompletableFuture<Reward> openCase(UUID id,CaseType type){Objects.requireNonNull(type);return transaction(c->{
+  change(c,id,0,-type.cost);int roll=rng.applyAsInt(100);String reward;boolean rank=false;String token="CASE:"+type.name()+":"+UUID.randomUUID();
+  if(roll<0||roll>=100)throw new IllegalStateException("Invalid case roll");
+  if(type==CaseType.TREASURY){
+   long coins=roll<60?250:roll<90?500:1000;
+   normal(c,id,coins,token);reward=coins+" монет";
+  }else if(type==CaseType.PRIVILEGE&&roll<50){change(c,id,30,0);reward="30 NXCoins";}
+  else if(type==CaseType.CLASSIC&&roll<50){normal(c,id,100,token);reward="100 монет";}
+  else if(type==CaseType.CLASSIC&&roll<75){change(c,id,15,0);reward="15 NXCoins";}
+  else if(type==CaseType.CLASSIC&&roll<90){normal(c,id,300,token);reward="300 монет";}
   else{
-   String next=roll<97?"vip":roll<99?"premium":"hero";String current="default";Instant expiry=null;
+   String next=type==CaseType.PRIVILEGE?(roll<80?"vip":roll<95?"premium":"hero"):(roll<97?"vip":roll<99?"premium":"hero");String current="default";Instant expiry=null;
    try(PreparedStatement p=c.prepareStatement("SELECT rank_key,expires_at FROM nx_player_ranks WHERE player_uuid=?")){p.setString(1,id.toString());try(ResultSet r=p.executeQuery()){if(r.next()){current=r.getString(1).toLowerCase(Locale.ROOT);String e=r.getString(2);if(e!=null)expiry=Instant.parse(e);}}}
    boolean active=expiry==null||expiry.isAfter(Instant.now());
-   if(active&&(RankDefinition.get(current).administrative()||DONORS.indexOf(current)>=DONORS.indexOf(next))){
-    change(c,id,30,0);reward="30 NXCoins (ранг не понижен)";
+   if(RankDefinition.get(current).administrative()||(active&&DONORS.indexOf(current)>=DONORS.indexOf(next))){
+    long fallback=type==CaseType.PRIVILEGE?45:30;
+    change(c,id,fallback,0);reward=fallback+" NXCoins (ранг не понижен)";
    }else{
     try(PreparedStatement p=c.prepareStatement("INSERT INTO nx_player_ranks(player_uuid,rank_key,expires_at,assigned_by) VALUES (?,?,?,'NEXORA_CASE') ON CONFLICT(player_uuid) DO UPDATE SET rank_key=excluded.rank_key,expires_at=excluded.expires_at,assigned_by=excluded.assigned_by,updated_at=CURRENT_TIMESTAMP")){
      p.setString(1,id.toString());p.setString(2,next);p.setString(3,Instant.now().plus(Duration.ofDays(7)).toString());p.executeUpdate();
@@ -87,6 +101,26 @@ public final class GameplayRepository {
   try(PreparedStatement p=c.prepareStatement("INSERT INTO nx_case_history(id,uuid,reward) VALUES (?,?,?)")){
    p.setString(1,token);p.setString(2,id.toString());p.setString(3,reward);p.executeUpdate();
   }return new Reward(reward,rank);
+ });}
+ public CompletableFuture<List<CaseEntry>> caseHistory(UUID id){return transaction(c->{
+  List<CaseEntry> result=new ArrayList<>();
+  try(PreparedStatement p=c.prepareStatement("SELECT id,reward,created_at FROM nx_case_history WHERE uuid=? AND id LIKE 'CASE:%' ORDER BY created_at DESC,rowid DESC LIMIT 10")){
+   p.setString(1,id.toString());try(ResultSet r=p.executeQuery()){while(r.next()){
+    String[] token=r.getString(1).split(":");result.add(new CaseEntry(token.length==3?token[1]:"CLASSIC",r.getString(2),r.getString(3)));
+   }}
+  }return List.copyOf(result);
+ });}
+ public CompletableFuture<Boolean> dailyClaimed(UUID id){return transaction(c->{
+  String token="DAILY:"+id+":"+LocalDate.now(ZoneOffset.UTC);
+  try(PreparedStatement p=c.prepareStatement("SELECT 1 FROM nx_case_history WHERE id=?")){p.setString(1,token);try(ResultSet r=p.executeQuery()){return r.next();}}
+ });}
+ public CompletableFuture<Reward> claimDaily(UUID id){return transaction(c->{
+  String token="DAILY:"+id+":"+LocalDate.now(ZoneOffset.UTC);
+  try(PreparedStatement p=c.prepareStatement("INSERT OR IGNORE INTO nx_case_history(id,uuid,reward) VALUES(?,?,?)")){
+   p.setString(1,token);p.setString(2,id.toString());p.setString(3,"100 монет + 2 NXCoins");
+   if(p.executeUpdate()!=1)throw new IllegalStateException("Daily reward already claimed");
+  }
+  normal(c,id,100,token);change(c,id,2,0);return new Reward("100 монет + 2 NXCoins",false);
  });}
  public CompletableFuture<Void> buyCosmetic(UUID id,String sku,long cost){
   if(!Set.of("spark","crown","feather").contains(sku)||cost<=0||cost>1000)return CompletableFuture.failedFuture(new IllegalArgumentException());

@@ -1,0 +1,9 @@
+# Шанс появления элиты среди подходящих естественных монстров (0-10%).
+elite-chance-percent: 4
+# Охота и элиты отключены на спавне и в лобби.
+excluded-worlds:
+  - nexus_spawn
+  - nexora_spawn
+  - nexora_hub
+  - spawn
+  - hub
