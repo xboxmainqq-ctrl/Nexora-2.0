@@ -76,7 +76,7 @@ public final class PlayerHudService {
         IScoreboard board=sidebars.get(id);
         List<String> old=rendered.get(id);
         if(board==null||old==null){
-            board=new Scoreboard("nexora_profile",VisualTheme.icon(rich(p),0)+TITLE,"dummy",SortOrder.DESCENDING);
+            board=new Scoreboard("nexora_profile",VisualTheme.hudIcon(rich(p)&&VisualTheme.compactPackLoaded(p),0)+TITLE,"dummy",SortOrder.DESCENDING);
             for(int i=0;i<lines.size();i++)board.addLine(lines.get(i),lines.size()-i);
             sidebars.put(id,board);board.addViewer(p,DisplaySlot.SIDEBAR);
         }else if(!old.equals(lines)){
@@ -106,7 +106,7 @@ public final class PlayerHudService {
         long a=n/div,b=(n%div)/(div/10);return a+(b==0?"":"."+b)+suffix;
     }
     private List<String> sidebarLines(Player p,PlayerProfile profile,RankDefinition rank,long coins){
-        boolean rich=rich(p);
+        boolean rich=rich(p)&&VisualTheme.compactPackLoaded(p);
         String zone=p.getLevel()==null?"§7Загрузка":VisualTheme.zone(p.getLevel().getFolderName());
         return lines(rich,profile.lastKnownName(),rank,profile.balance(),coins,profile.kills(),profile.deaths(),
                 p.getServer().getOnlinePlayers().size(),p.getServer().getMaxPlayers(),p.getPing(),zone);
@@ -114,19 +114,19 @@ public final class PlayerHudService {
     static List<String> lines(boolean rich,String name,RankDefinition rank,long money,long coins,long kills,long deaths,
                               int online,int max,int ping,String zone){
         return List.of(
-          "§6━━━━━━━━━━━━",VisualTheme.icon(rich,7)+"§f"+name,
-          VisualTheme.icon(rich,4)+"§7Ранг: "+rank.color()+rank.displayName(),
-          VisualTheme.icon(rich,20)+"§7Зона: "+zone,
+          "§6━━━━━━━━━━━━",VisualTheme.hudIcon(rich,7)+"§f"+name,
+          VisualTheme.hudIcon(rich,4)+"§7Ранг: "+rank.color()+rank.displayName(),
+          VisualTheme.hudIcon(rich,20)+"§7Зона: "+zone,
           "§5────────────",
-          VisualTheme.icon(rich,1)+"§fМонеты §6"+compact(money),
-          VisualTheme.icon(rich,2)+"§fNXCoins §d"+(coins<0?"…":compact(coins)),
+          VisualTheme.hudIcon(rich,1)+"§fМонеты §6"+compact(money),
+          VisualTheme.hudIcon(rich,2)+"§fNXCoins §d"+(coins<0?"…":compact(coins)),
           "§5──────────── §r",
-          VisualTheme.icon(rich,5)+"§fУбийства §a"+compact(kills),
-          VisualTheme.icon(rich,22)+"§fСмерти §c"+compact(deaths),
-          VisualTheme.icon(rich,7)+"§fОнлайн §a"+online+"§7/"+max,
-          VisualTheme.icon(rich,8)+"§fПинг §b"+ping+" §7мс",
+          VisualTheme.hudIcon(rich,5)+"§fУбийства §a"+compact(kills),
+          VisualTheme.hudIcon(rich,22)+"§fСмерти §c"+compact(deaths),
+          VisualTheme.hudIcon(rich,7)+"§fОнлайн §a"+online+"§7/"+max,
+          VisualTheme.hudIcon(rich,8)+"§fПинг §b"+ping+" §7мс",
           "§6━━━━━━━━━━━━ §r",
-          VisualTheme.icon(rich,30)+"§d/menu §8│ §7/quests");
+          VisualTheme.hudIcon(rich,30)+"§d/menu §8│ §7/quests");
     }
     private int toScore(long value){return (int)Math.min(Integer.MAX_VALUE,value);}
 }

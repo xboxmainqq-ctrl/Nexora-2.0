@@ -37,6 +37,7 @@ public final class SpawnPlugin extends PluginBase implements Listener {
     private Path worldPath, coreFolder;
     private SpawnStorage spawnStorage;
     private DecorationService decorating;
+    private CaseKioskService caseKiosks;
     private static final SpawnData HUB_SPAWN=new SpawnData(WORLD,0.5,HubLayout.FLOOR+1,HubLayout.SPAWN_Z+0.5,180,0);
     private static final int LOW_CHUNK=(-HubLayout.R)>>4, HIGH_CHUNK=HubLayout.R>>4;
     private static final int WIDTH=HIGH_CHUNK-LOW_CHUNK+1, TOTAL=WIDTH*WIDTH;
@@ -67,6 +68,8 @@ public final class SpawnPlugin extends PluginBase implements Listener {
                 }
             }
         },10);
+        if(ready)initializeCases();
+        getServer().getScheduler().scheduleRepeatingTask(this,()->{if(caseKiosks!=null)caseKiosks.tick();},4);
         getLogger().info("NEXORA Hub: "+(ready?"ready":"not built; nexhub build CONFIRM"));
     }
 
@@ -114,6 +117,10 @@ public final class SpawnPlugin extends PluginBase implements Listener {
                 +", основной /spawn "+(active()?"перенесён в цитадель":"не изменён")+".");
             return true;
         }
+        if(args.length==2&&args[0].equalsIgnoreCase("cases")&&args[1].equalsIgnoreCase("plan")){
+            if(!(sender instanceof ConsoleCommandSender)){sender.sendMessage(PREFIX+"§cТолько из серверной консоли.");return true;}
+            CaseKioskService c=cases(sender);if(c!=null)c.preview(sender);return true;
+        }
         if(args.length==2&&args[0].equalsIgnoreCase("decorate")&&args[1].equalsIgnoreCase("plan")){
             if(!(sender instanceof ConsoleCommandSender)){sender.sendMessage(PREFIX+"§cТолько из серверной консоли.");return true;}
             DecorationService d=decoration(sender);if(d!=null)d.preview(sender);return true;
@@ -125,12 +132,13 @@ public final class SpawnPlugin extends PluginBase implements Listener {
                 case "activate" -> activate(sender);
                 case "deactivate" -> deactivate(sender);
                 case "decorate" -> {DecorationService d=decoration(sender);if(d!=null)d.apply(sender);}
-                default -> sender.sendMessage("nexhub build|activate|deactivate|decorate CONFIRM");
+                case "cases" -> {CaseKioskService c=cases(sender);if(c!=null)c.apply(sender);}
+                default -> sender.sendMessage("nexhub build|activate|deactivate|decorate|cases CONFIRM");
             }
             return true;
         }
         if(!(sender instanceof Player p)){
-            sender.sendMessage("nexhub status | build CONFIRM | activate CONFIRM | deactivate CONFIRM | decorate plan | decorate CONFIRM");
+            sender.sendMessage("nexhub status | build CONFIRM | activate CONFIRM | deactivate CONFIRM | decorate plan | decorate CONFIRM | cases plan | cases CONFIRM");
             return true;
         }
         if(args.length==1&&args[0].equalsIgnoreCase("exit")){
@@ -139,6 +147,19 @@ public final class SpawnPlugin extends PluginBase implements Listener {
         }
         if(args.length!=0){p.sendMessage(PREFIX+"§7Используйте /nexhub или /nexhub exit.");return true;}
         enter(p);return true;
+    }
+    private void initializeCases(){
+        if(caseKiosks==null&&ready&&hub!=null&&blueprint!=null){
+            try{caseKiosks=new CaseKioskService(this,hub,worldPath,spawnStorage,pvp,blueprint);}
+            catch(RuntimeException|LinkageError e){getLogger().error("Physical cases unavailable; existing hub unaffected",e);}
+        }
+    }
+    private CaseKioskService cases(CommandSender sender){
+        if(!ready||building||hub==null||blueprint==null){sender.sendMessage(PREFIX+"§cГотовая независимая цитадель не найдена; ничего не изменено.");return null;}
+        if(decorating!=null&&decorating.busy()){sender.sendMessage(PREFIX+"§cДождитесь окончания декорирования.");return null;}
+        initializeCases();
+        if(caseKiosks==null)sender.sendMessage(PREFIX+"§cПлан кейсов недоступен.");
+        return caseKiosks;
     }
     private DecorationService decoration(CommandSender sender){
         if(!ready||building||hub==null||blueprint==null){sender.sendMessage(PREFIX+"§cГотовая независимая цитадель не найдена; ничего не изменено.");return null;}
@@ -216,7 +237,7 @@ public final class SpawnPlugin extends PluginBase implements Listener {
         try{
             commits.join(); // poll first: never sleep or wait for disk on the server thread
             Files.writeString(worldPath.resolve(MARKER),"NEXORA hub layout v1\n",StandardOpenOption.CREATE_NEW);
-            ready=true;building=false;durableChunks.clear();
+            ready=true;building=false;durableChunks.clear();initializeCases();
             sender.sendMessage(PREFIX+"§aЦитадель готова! "+blueprint.blockCount()+" блоков, "+blueprint.signs().size()+" интерактивных вывесок. /nexhub для осмотра. Для переключения /spawn: nexhub activate CONFIRM.");
         }catch(IOException|RuntimeException e){
             building=false;ready=false;durableChunks.clear();getLogger().error("Hub durability validation failed",e);
@@ -290,6 +311,9 @@ public final class SpawnPlugin extends PluginBase implements Listener {
     public void interact(PlayerInteractEvent e){
         Player p=e.getPlayer();if(!managed(p))return;
         Block block=e.getBlock();
+        if(caseKiosks!=null&&(e.getAction()==PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK||e.getAction()==PlayerInteractEvent.Action.LEFT_CLICK_BLOCK)&&caseKiosks.tap(p,block)){
+            e.setCancelled(true);return;
+        }
         if(ready&&e.getAction()==PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK&&block.getId()==Block.SIGN_POST){
             for(HubLayout.Sign sign:blueprint.signs())if(block.getFloorX()==sign.x()&&block.getFloorY()==sign.y()&&block.getFloorZ()==sign.z()){
                 e.setCancelled(true);
@@ -305,8 +329,8 @@ public final class SpawnPlugin extends PluginBase implements Listener {
         if(!p.hasPermission("nexora.hub.edit")&&e.getAction()!=PlayerInteractEvent.Action.RIGHT_CLICK_AIR)e.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void damage(EntityDamageEvent e){if(managed(e.getEntity()))e.setCancelled(true);}
-    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void breakBlock(BlockBreakEvent e){if(managed(e.getBlock())&&!e.getPlayer().hasPermission("nexora.hub.edit"))e.setCancelled(true);}
-    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void place(BlockPlaceEvent e){if(managed(e.getBlock())&&!e.getPlayer().hasPermission("nexora.hub.edit"))e.setCancelled(true);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void breakBlock(BlockBreakEvent e){if(caseKiosks!=null&&caseKiosks.protectedBlock(e.getBlock())){e.setCancelled(true);caseKiosks.tap(e.getPlayer(),e.getBlock());return;}if(managed(e.getBlock())&&!e.getPlayer().hasPermission("nexora.hub.edit"))e.setCancelled(true);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void place(BlockPlaceEvent e){if(caseKiosks!=null&&caseKiosks.protectedBlock(e.getBlock())){e.setCancelled(true);return;}if(managed(e.getBlock())&&!e.getPlayer().hasPermission("nexora.hub.edit"))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void signChange(SignChangeEvent e){if(managed(e.getBlock()))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void bucketFill(PlayerBucketFillEvent e){if(managed(e.getPlayer()))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void bucketEmpty(PlayerBucketEmptyEvent e){if(managed(e.getPlayer()))e.setCancelled(true);}

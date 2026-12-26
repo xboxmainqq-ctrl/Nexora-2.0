@@ -2,16 +2,16 @@
   "format_version": 2,
   "header": {
     "name": "NEXORA | Amethyst & Gold UI",
-    "description": "Original NEXORA UI glyphs and touch-safe purple/gold inventory and HUD visuals.",
+    "description": "Original NEXORA UI glyphs, compact HUD pictograms and touch-safe purple/gold inventory visuals.",
     "uuid": "5721de12-c04e-4d61-b954-dcf3bcbdffe8",
-    "version": [1, 0, 0],
+    "version": [1, 0, 1],
     "min_engine_version": [1, 20, 0]
   },
   "modules": [
     {
       "type": "resources",
       "uuid": "63351d98-2dc4-4f89-ada5-737a785a0d58",
-      "version": [1, 0, 0]
+      "version": [1, 0, 1]
     }
   ]
 }

@@ -11,3 +11,5 @@ include("gameplay:quests", "gameplay:spawn")
 include("gameplay:hunt", "gameplay:npcs")
 
 include("gameplay:auction", "gameplay:dungeons", "gameplay:arenaevents")
+
+include("gameplay:donorgear")

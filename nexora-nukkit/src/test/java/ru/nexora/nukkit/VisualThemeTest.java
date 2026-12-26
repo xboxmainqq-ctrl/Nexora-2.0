@@ -10,6 +10,7 @@ final class VisualThemeTest {
         for(int i=0;i<32;i++){
             assertEquals("",VisualTheme.icon(false,i));
             assertTrue(VisualTheme.icon(true,i).contains(String.valueOf((char)(0xe300+i))));
+            assertTrue(VisualTheme.hudIcon(true,i).contains(String.valueOf((char)(0xe320+i))));
         }
         assertThrows(IllegalArgumentException.class,()->VisualTheme.icon(true,32));
         assertEquals("КЛАН",VisualTheme.clean("§5\ue30d §fКЛАН"));
@@ -23,9 +24,15 @@ final class VisualThemeTest {
             for(String label:new String[]{"LocalPlayer","VIP","Цитадель","Монеты","12K","NXCoins","500","Убийства","Смерти","Онлайн","Пинг","/menu"}){
                 assertTrue(all.contains(label),label);
             }
-            if(!rich)assertFalse(all.codePoints().anyMatch(c->c>=0xe300&&c<0xe320));
-            else assertTrue(all.codePoints().anyMatch(c->c==0xe301));
+            if(!rich)assertFalse(all.codePoints().anyMatch(c->c>=0xe300&&c<0xe340));
+            else assertTrue(all.codePoints().anyMatch(c->c==0xe321));
         }
+    }
+    @Test void oldCachedPackDoesNotUseMissingCompactGlyphs(){
+        assertFalse(VisualTheme.versionAtLeastCompact("1.0.0"));
+        assertTrue(VisualTheme.versionAtLeastCompact("1.0.1"));
+        assertTrue(VisualTheme.versionAtLeastCompact("1.1.0"));
+        assertFalse(VisualTheme.versionAtLeastCompact("invalid"));
     }
     @Test void specialWorldNamesStayClear(){
         assertTrue(VisualTheme.zone("nexora_dungeon").contains("Крипта"));

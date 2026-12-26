@@ -1,0 +1,17 @@
+name: NEXORA_DonorGear
+main: ru.nexora.gameplay.donorgear.DonorGearPlugin
+version: "0.7.0"
+api: ["1.0.0"]
+depend: [NEXORA, NEXORA_UI, NEXORA_PvP]
+commands:
+  donorgear:
+    description: Экипировка, зелья, головы и талисманы за NXCoins
+    usage: /donorgear [list|buy|mail|claim|refund|activate]
+    aliases: [gearshop]
+  gearadmin:
+    description: Журнал спорных выдач экипировки
+    usage: /gearadmin status | review [страница] | verify <ID> | consumereview [страница]
+    permission: nexora.donorgear.admin
+permissions:
+  nexora.donorgear.admin:
+    default: op

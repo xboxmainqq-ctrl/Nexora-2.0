@@ -83,7 +83,7 @@ public final class NexoraPlugin extends PluginBase {
             getServer().getScheduler().scheduleRepeatingTask(this, () -> {
                 for (Player online : getServer().getOnlinePlayers().values()) refreshPlayerHud(online);
             }, 200);
-            getLogger().info("NEXORA Foundation 0.6 enabled on Nukkit-MOT.");
+            getLogger().info("NEXORA Foundation 0.7 enabled on Nukkit-MOT.");
             getLogger().info("NEXORA UI resource pack loaded: "+uiPackLoaded());
         } catch (Exception exception) {
             acceptingAsyncCallbacks = false;

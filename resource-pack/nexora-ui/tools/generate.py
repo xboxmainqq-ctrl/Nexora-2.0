@@ -30,13 +30,14 @@ def sword(d,x,y,flip=False):
   poly(d,[(x-8,y-11),(x-12,y-12),(x-11,y-8)],GOLD,None);line(d,[(x+2,y-2),(x-3,y+3)],GOLD,3);line(d,[(x+1,y+1),(x+4,y+4)],VIOLET,3)
 def star_points(cx,cy,r1,r2,n=5):
  return [(cx+math.sin(i*math.pi/n)* (r1 if i%2==0 else r2),cy-math.cos(i*math.pi/n)*(r1 if i%2==0 else r2)) for i in range(2*n)]
-def draw_icon(name):
+def draw_icon(name,frame=True):
  im=Image.new('RGBA',(32,32));d=ImageDraw.Draw(im)
- # Original medallion shape; 1px transparent gutter and luminous metallic outline.
- poly(d,[(7,2),(24,2),(30,8),(30,24),(24,30),(7,30),(2,24),(2,8)],'#1a1027',None)
- poly(d,[(7,3),(24,3),(29,8),(29,23),(24,28),(7,28),(3,23),(3,8)],'#452968','#ad78e8')
- line(d,[(7,4),(24,4),(28,8)],'#e5ba74',1)
- line(d,[(5,24),(8,27),(24,27)],'#7950a6',1)
+ if frame:
+  # Original medallion shape; 1px transparent gutter and luminous metallic outline.
+  poly(d,[(7,2),(24,2),(30,8),(30,24),(24,30),(7,30),(2,24),(2,8)],'#1a1027',None)
+  poly(d,[(7,3),(24,3),(29,8),(29,23),(24,28),(7,28),(3,23),(3,8)],'#452968','#ad78e8')
+  line(d,[(7,4),(24,4),(28,8)],'#e5ba74',1)
+  line(d,[(5,24),(8,27),(24,27)],'#7950a6',1)
  if name=='logo':
   crystal(d,16,16,11,8)
  elif name=='coins':
@@ -123,9 +124,30 @@ def draw_icon(name):
  elif name=='arrow':
   line(d,[(8,16),(23,16),(17,10)],LIGHT,4);line(d,[(23,16),(17,22)],LIGHT,4)
  return im
-atlas=Image.new('RGBA',(512,512));icons={}
+def compact_icon(name):
+ # Keep the 32px glyph cell used successfully in Bedrock, but paint only a
+ # 14px pictogram. Drop the ornate medallion so the small icon is legible.
+ # Place art near left edge (instead of horizontally centered) to reduce
+ # advance on implementations that measure the rightmost occupied column.
+ art=draw_icon(name,frame=False)
+ box=art.getchannel('A').getbbox()
+ art=art.crop(box)
+ max_side=14
+ factor=max_side/max(art.size)
+ w=max(1,round(art.width*factor));h=max(1,round(art.height*factor))
+ art=art.resize((w,h),Image.Resampling.LANCZOS)
+ # Remove imperceptible low-alpha antialias fringe but retain the high contrast shape.
+ alpha=art.getchannel('A').point(lambda a: 0 if a<24 else a)
+ art.putalpha(alpha)
+ cell=Image.new('RGBA',(32,32))
+ cell.alpha_composite(art,(1,(32-h)//2))
+ return cell
+
+atlas=Image.new('RGBA',(512,512));icons={};compact={}
 for i,name in enumerate(NAMES):
  icon=draw_icon(name); icons[name]=icon;atlas.alpha_composite(icon,((i%16)*32,(i//16)*32))
+ j=i+32
+ small=compact_icon(name);compact[name]=small;atlas.alpha_composite(small,((j%16)*32,(j//16)*32))
 atlas.save(OUT/'font/glyph_E3.png')
 # Alpha masks are reproduced by basic geometry, nothing imported from vanilla.
 def hotbar(n):
@@ -258,7 +280,7 @@ def render_preview(path):
  d=ImageDraw.Draw(im)
  # Header composition
  im.alpha_composite(icons['logo'].resize((66,66),Image.Resampling.NEAREST),(55,40))
- text(d,135,40,'N E X O R A  /  0.6',38,LIGHT,True)
+ text(d,135,40,'N E X O R A  /  0.7',38,LIGHT,True)
  text(d,137,94,'AMETHYST & GOLD     •     BEDROCK UI SKIN',19,'#c29ae9',True)
  text(d,1544,55,'1.26.60',25,GOLD,True,'rt')
  text(d,1544,88,'визуальный макет',16,'#d1bedd',False,'rt')
@@ -289,11 +311,11 @@ def render_preview(path):
  d.rounded_rectangle((895,185,1545,525),radius=22,fill='#1d1329',outline='#76539c',width=2)
  d.rounded_rectangle((908,199,1532,270),radius=14,fill='#3a2352',outline='#a477cd',width=2)
  im.alpha_composite(icons['logo'].resize((42,42),Image.Resampling.NEAREST),(930,211))
- d=ImageDraw.Draw(im);text(d,985,216,'NEXORA',30,LIGHT,True);text(d,1510,226,'0.6',19,GOLD,True,'rt')
+ d=ImageDraw.Draw(im);text(d,985,216,'NEXORA',30,LIGHT,True);text(d,1510,226,'0.7',19,GOLD,True,'rt')
  info=[('rank','Привилегия','HERO'),('coins','Монеты','153 842'),('nxcoins','NXCoins','42'),('key','Ключи','15'),('pvp','Убийства','21'),('online','Онлайн','12 / 100'),('ping','Пинг','38 ms')]
  for i,(g,l,val) in enumerate(info):
   yy=284+i*32
-  im.alpha_composite(icons[g].resize((25,25),Image.Resampling.NEAREST),(930,yy))
+  im.alpha_composite(compact[g].resize((25,25),Image.Resampling.NEAREST),(930,yy))
   d=ImageDraw.Draw(im);text(d,969,yy+3,l,19,'#cbb9d9');text(d,1508,yy+3,val,19,LIGHT if i!=1 else GOLD,True,'rt')
  # hotbar demonstration
  text(d,892,552,'03   •   ВЫБРАННЫЙ СЛОТ И ХОТБАР',18,'#d2aff2',True)
@@ -305,10 +327,32 @@ def render_preview(path):
  im.alpha_composite(focus(24).resize((72,72),Image.Resampling.NEAREST),(xstart+2*60-6,ys-3))
  d=ImageDraw.Draw(im);text(d,929,712,'Золотой фокус • прозрачность предметной области сохранена',15,'#d7c6e2')
  # glyph strip
- text(d,55,838,'04   •   32 ОРИГИНАЛЬНЫХ ИКОНКИ',18,'#d2aff2',True)
+ text(d,55,838,'04   •   32 ОРИГИНАЛЬНЫХ ИКОНКИ + КОМПАКТНЫЕ HUD',18,'#d2aff2',True)
  for i,name in enumerate(NAMES):
   xx=55+(i%16)*93;yy=875+(i//16)*63
   im.alpha_composite(icons[name].resize((43,43),Image.Resampling.NEAREST),(xx+17,yy))
  d=ImageDraw.Draw(im);text(d,55,1021,'Дизайн-превью (не скриншот Minecraft). Реальный Bedrock интерфейс сохраняет размеры, текстовые привязки и управление.',15,'#a58eb8')
  im.convert('RGB').save(path,quality=95)
+def compare_preview(path):
+ W,H=1300,760
+ im=Image.new('RGBA',(W,H),'#1c112a');d=ImageDraw.Draw(im)
+ text(d,52,40,'NEXORA 0.7  /  COMPACT HUD',34,LIGHT,True)
+ text(d,53,92,'Одни и те же клетки 32 × 32 px • одинаковый масштаб 3×',19,'#cbb3e8')
+ d.line((52,132,1248,132),fill='#73519c',width=2)
+ sample=['rank','coins','nxcoins','key','pvp','online','ping','clock','logo']
+ text(d,52,173,'0.6 / Полные глифы E300–E31F',23,PALE,True)
+ text(d,1246,173,'29 px',23,GOLD,True,'rt')
+ text(d,52,379,'0.7 / Компакт HUD E320–E33F',23,PALE,True)
+ text(d,1246,379,'≤ 14 px',23,GOLD,True,'rt')
+ for row,items in enumerate((icons,compact)):
+  y=220+row*206
+  for i,name in enumerate(sample):
+   x=53+i*132
+   d.rounded_rectangle((x,y,x+103,y+103),8,fill='#302044',outline='#68508b',width=1)
+   im.alpha_composite(items[name].resize((96,96),Image.Resampling.NEAREST),(x+3,y+3))
+   d=ImageDraw.Draw(im);text(d,x+52,y+120,name,14,'#D6C1EF',False,'mt')
+ text(d,52,648,'Фактические размеры рисунка: 29×29 → до 14×14 пикселей (примерно −52% по стороне).',19,LIGHT,True)
+ text(d,52,689,'Измерение атласа, не скриншот игры. Точный вид и интервалы зависят от рендерера Bedrock.',16,'#c5afd7')
+ im.convert('RGB').save(path,quality=95)
 if len(sys.argv)>1:render_preview(Path(sys.argv[1]))
+if len(sys.argv)>2:compare_preview(Path(sys.argv[2]))

@@ -1,9 +1,12 @@
 name: NEXORA_UI
 main: ru.nexora.gameplay.ui.ChestUI
-version: "0.6.0"
+version: "0.7.0"
 api: ["1.0.0"]
 depend: [NEXORA]
 commands:
+  uiadmin:
+    description: Диагностика интерфейсов (консоль)
+    usage: /uiadmin status
   menu:
     description: Главное меню NEXORA
     usage: /menu [economy|adventure|rewards|travel]

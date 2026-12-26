@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           cd resource-pack/nexora-ui/pack
-          zip -q -r "$GITHUB_WORKSPACE/NEXORA_UI_0.6.mcpack" .
+          zip -q -r "$GITHUB_WORKSPACE/NEXORA_UI_0.7.mcpack" .
       - name: Upload installable NEXORA plugin
         uses: actions/upload-artifact@v4
         with:
@@ -58,6 +58,7 @@ jobs:
             gameplay/auction/build/libs/NEXORA_Auction-0.5.0.jar
             gameplay/dungeons/build/libs/NEXORA_Dungeons-0.5.0.jar
             gameplay/arenaevents/build/libs/NEXORA_ArenaEvents-0.5.0.jar
-            NEXORA_UI_0.6.mcpack
+            gameplay/donorgear/build/libs/NEXORA_DonorGear-0.7.0.jar
+            NEXORA_UI_0.7.mcpack
           if-no-files-found: error
           retention-days: 14

@@ -19,7 +19,26 @@ public final class VisualTheme {
     }
     public static String icon(boolean rich,int index){
         if(index<0||index>31)throw new IllegalArgumentException("Invalid NEXORA icon");
-        return rich?"§f"+(char)(0xE300+index)+"§r ":"";
+        return rich?"§r§f"+(char)(0xE300+index)+"§r ":"";
+    }
+    /** Compact in the scoreboard, separate from the large category icons. */
+    public static String hudIcon(boolean rich,int index){
+        if(index<0||index>31)throw new IllegalArgumentException("Invalid NEXORA icon");
+        return rich?"§r§f"+(char)(0xE320+index)+"§r ":"";
+    }
+    public static boolean compactPackLoaded(Player p){
+        if(p.protocol<ProtocolInfo.v1_20_0)return false;
+        for(var pack:p.getServer().getResourcePackManager().getResourceStack(p.getGameVersion())){
+            if(PACK_ID.equals(pack.getPackId()))return versionAtLeastCompact(pack.getPackVersion());
+        }
+        return false;
+    }
+    static boolean versionAtLeastCompact(String version){
+        try{
+            String[] v=version.split("\\.");
+            int major=Integer.parseInt(v[0]),minor=Integer.parseInt(v[1]),patch=Integer.parseInt(v[2]);
+            return major>1||major==1&&(minor>0||minor==0&&patch>=1);
+        }catch(RuntimeException e){return false;}
     }
     public static String zone(String world){
         return switch(world){
@@ -30,6 +49,6 @@ public final class VisualTheme {
         };
     }
     public static String clean(String title){
-        return title.replaceAll("§[0-9a-fk-orA-FK-OR]","").replace("✦","").replaceAll("[\\uE300-\\uE31F]","").trim();
+        return title.replaceAll("§[0-9a-fk-orA-FK-OR]","").replace("✦","").replaceAll("[\\uE300-\\uE33F]","").trim();
     }
 }
