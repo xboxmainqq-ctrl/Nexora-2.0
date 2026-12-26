@@ -12,12 +12,11 @@ public final class GameplayRepository {
  public record Reward(String message,boolean rankChanged){}
  public record CaseEntry(String type,String reward,String date){}
  public enum CaseType {
-  CLASSIC(1), TREASURY(2), PRIVILEGE(4);
+  CLASSIC(1), TREASURY(2), PRIVILEGE(4), NXCOINS(2);
   public final int cost;
   CaseType(int cost){this.cost=cost;}
  }
  private static final int[] GOALS={16,64,160}, MONEY={50,200,600}, COINS={3,8,15}, KEYS={1,1,2};
- private static final List<String> DONORS=List.of("default","vip","premium","hero","elite","overlord","legend","phantom","titan","divine","nexus");
  private final DatabaseService db;private final java.util.function.IntUnaryOperator rng;
  public GameplayRepository(DatabaseService db){this(db,new SecureRandom()::nextInt);}
  GameplayRepository(DatabaseService db,java.util.function.IntUnaryOperator rng){this.db=db;this.rng=rng;}
@@ -74,29 +73,41 @@ public final class GameplayRepository {
   if(coins<0||keys<0||coins>1000000||keys>10000||coins+keys==0)return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid grant"));
   return transaction(c->{change(c,id,coins,keys);return null;});
  }
+ /** Legacy API for existing integrations. Current UI exposes the three 0.6 crate types only. */
  public CompletableFuture<Reward> openCase(UUID id){return openCase(id,CaseType.CLASSIC);}
  public CompletableFuture<Reward> openCase(UUID id,CaseType type){Objects.requireNonNull(type);return transaction(c->{
-  change(c,id,0,-type.cost);int roll=rng.applyAsInt(100);String reward;boolean rank=false;String token="CASE:"+type.name()+":"+UUID.randomUUID();
-  if(roll<0||roll>=100)throw new IllegalStateException("Invalid case roll");
-  if(type==CaseType.TREASURY){
-   long coins=roll<60?250:roll<90?500:1000;
-   normal(c,id,coins,token);reward=coins+" монет";
-  }else if(type==CaseType.PRIVILEGE&&roll<50){change(c,id,30,0);reward="30 NXCoins";}
-  else if(type==CaseType.CLASSIC&&roll<50){normal(c,id,100,token);reward="100 монет";}
-  else if(type==CaseType.CLASSIC&&roll<75){change(c,id,15,0);reward="15 NXCoins";}
-  else if(type==CaseType.CLASSIC&&roll<90){normal(c,id,300,token);reward="300 монет";}
-  else{
-   String next=type==CaseType.PRIVILEGE?(roll<80?"vip":roll<95?"premium":"hero"):(roll<97?"vip":roll<99?"premium":"hero");String current="default";Instant expiry=null;
-   try(PreparedStatement p=c.prepareStatement("SELECT rank_key,expires_at FROM nx_player_ranks WHERE player_uuid=?")){p.setString(1,id.toString());try(ResultSet r=p.executeQuery()){if(r.next()){current=r.getString(1).toLowerCase(Locale.ROOT);String e=r.getString(2);if(e!=null)expiry=Instant.parse(e);}}}
-   boolean active=expiry==null||expiry.isAfter(Instant.now());
-   if(RankDefinition.get(current).administrative()||(active&&DONORS.indexOf(current)>=DONORS.indexOf(next))){
-    long fallback=type==CaseType.PRIVILEGE?45:30;
-    change(c,id,fallback,0);reward=fallback+" NXCoins (ранг не понижен)";
-   }else{
-    try(PreparedStatement p=c.prepareStatement("INSERT INTO nx_player_ranks(player_uuid,rank_key,expires_at,assigned_by) VALUES (?,?,?,'NEXORA_CASE') ON CONFLICT(player_uuid) DO UPDATE SET rank_key=excluded.rank_key,expires_at=excluded.expires_at,assigned_by=excluded.assigned_by,updated_at=CURRENT_TIMESTAMP")){
-     p.setString(1,id.toString());p.setString(2,next);p.setString(3,Instant.now().plus(Duration.ofDays(7)).toString());p.executeUpdate();
-    }rank=true;reward=next.toUpperCase(Locale.ROOT)+" на 7 дней";
+  try(PreparedStatement p=c.prepareStatement("SELECT 1 FROM nx_players WHERE uuid=?")){
+   p.setString(1,id.toString());try(ResultSet r=p.executeQuery()){if(!r.next())throw new IllegalStateException("Профиль недоступен");}
+  }
+  change(c,id,0,-type.cost);
+  CaseCatalog.Prize prize=CaseCatalog.choose(type,rng.applyAsInt(CaseCatalog.SCALE));
+  String reward;boolean rank=false;String token="CASE:"+type.name()+":"+UUID.randomUUID();
+  switch(prize.kind()){
+   case MONEY->{normal(c,id,prize.amount(),token);reward=prize.amount()+" монет";}
+   case NXCOINS->{change(c,id,prize.amount(),0);reward=prize.amount()+" NXCoins";}
+   case RANK->{
+    String next=prize.rank(),current="default";Instant expiry=null,now=Instant.now(),grantUntil=now.plus(Duration.ofDays(CaseCatalog.RANK_DAYS));
+    try(PreparedStatement p=c.prepareStatement("SELECT rank_key,expires_at FROM nx_player_ranks WHERE player_uuid=?")){
+     p.setString(1,id.toString());try(ResultSet r=p.executeQuery()){if(r.next()){
+      current=r.getString(1).toLowerCase(Locale.ROOT);String e=r.getString(2);if(e!=null)expiry=Instant.parse(e);
+     }}
+    }
+    boolean active=expiry==null||expiry.isAfter(now);
+    int currentOrder=CaseCatalog.donorOrder(current),nextOrder=CaseCatalog.donorOrder(next);
+    // Never destroy a permanent grant, shorten a longer-lived one, downgrade an active rank, or overwrite staff/unknown rank data.
+    boolean preserve=RankDefinition.get(current).administrative()||currentOrder<0||
+       (active&&currentOrder>0&&(currentOrder>=nextOrder||expiry==null||expiry.isAfter(grantUntil)));
+    if(preserve){
+     change(c,id,prize.fallback(),0);
+     reward=next.toUpperCase(Locale.ROOT)+" → "+prize.fallback()+" NXCoins (ранг сохранён)";
+    }else{
+     try(PreparedStatement p=c.prepareStatement("INSERT INTO nx_player_ranks(player_uuid,rank_key,expires_at,assigned_by) VALUES (?,?,?,'NEXORA_CASE') ON CONFLICT(player_uuid) DO UPDATE SET rank_key=excluded.rank_key,expires_at=excluded.expires_at,assigned_by=excluded.assigned_by,updated_at=CURRENT_TIMESTAMP")){
+      p.setString(1,id.toString());p.setString(2,next);p.setString(3,grantUntil.toString());p.executeUpdate();
+     }
+     rank=true;reward=next.toUpperCase(Locale.ROOT)+" на "+CaseCatalog.RANK_DAYS+" дней";
+    }
    }
+   default->throw new IllegalStateException("Unknown reward");
   }
   try(PreparedStatement p=c.prepareStatement("INSERT INTO nx_case_history(id,uuid,reward) VALUES (?,?,?)")){
    p.setString(1,token);p.setString(2,id.toString());p.setString(3,reward);p.executeUpdate();

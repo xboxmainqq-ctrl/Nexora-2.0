@@ -15,7 +15,7 @@ import java.io.*;
 
 /** Main-thread HUD; changes individual lines instead of resending the full scoreboard. */
 public final class PlayerHudService {
-    private static final String TITLE="§5§lNEX§d§lORA §r§8• §fGRIEF";
+    private static final String TITLE=VisualTheme.BRAND+" §8│ §6GRIEF";
     private final Map<UUID, IScoreboard> sidebars = new HashMap<>();
     private final Map<UUID, List<String>> rendered = new HashMap<>();
     private final Map<UUID, Long> wallet = new HashMap<>();
@@ -31,15 +31,30 @@ public final class PlayerHudService {
     public boolean toggle(Player p)throws IOException{
         String key=p.getUniqueId().toString();
         boolean enable=preferences.containsKey(key);
-        if(enable) preferences.remove(key);else preferences.setProperty(key,"hidden");
-        Path temp=settings.resolveSibling(settings.getFileName()+".tmp");
-        try{
-            try(Writer w=Files.newBufferedWriter(temp)){preferences.store(w,"NEXORA sidebar preferences");}
-            try{Files.move(temp,settings,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
-            catch(AtomicMoveNotSupportedException e){Files.move(temp,settings,StandardCopyOption.REPLACE_EXISTING);}
-        }catch(IOException e){if(enable) preferences.setProperty(key,"hidden");else preferences.remove(key);throw e;}
+        setPreference(key,enable?null:"hidden");
         if(!enable)hideSidebar(p);
         return enable;
+    }
+    /** The visual style can be disabled independently from the sidebar. */
+    public boolean rich(Player p){
+        return VisualTheme.packLoaded(p)&&!preferences.containsKey("plain."+p.getUniqueId());
+    }
+    public boolean toggleStyle(Player p)throws IOException{
+        String key="plain."+p.getUniqueId();
+        boolean enable=preferences.containsKey(key);
+        setPreference(key,enable?null:"plain");
+        hideSidebar(p);
+        return enable;
+    }
+    private void setPreference(String key,String value)throws IOException{
+        String before=preferences.getProperty(key);
+        if(value==null)preferences.remove(key);else preferences.setProperty(key,value);
+        Path temp=settings.resolveSibling(settings.getFileName()+".tmp");
+        try{
+            try(Writer w=Files.newBufferedWriter(temp)){preferences.store(w,"NEXORA visual preferences");}
+            try{Files.move(temp,settings,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+            catch(AtomicMoveNotSupportedException e){Files.move(temp,settings,StandardCopyOption.REPLACE_EXISTING);}
+        }catch(IOException e){if(before==null)preferences.remove(key);else preferences.setProperty(key,before);throw e;}
     }
     public void show(Player player, PlayerProfile profile) {show(player,profile,RankDefinition.get("default"));}
     public void show(Player player, PlayerProfile profile, RankDefinition rank) {update(player,profile,rank);}
@@ -61,7 +76,7 @@ public final class PlayerHudService {
         IScoreboard board=sidebars.get(id);
         List<String> old=rendered.get(id);
         if(board==null||old==null){
-            board=new Scoreboard("nexora_profile",TITLE,"dummy",SortOrder.DESCENDING);
+            board=new Scoreboard("nexora_profile",VisualTheme.icon(rich(p),0)+TITLE,"dummy",SortOrder.DESCENDING);
             for(int i=0;i<lines.size();i++)board.addLine(lines.get(i),lines.size()-i);
             sidebars.put(id,board);board.addViewer(p,DisplaySlot.SIDEBAR);
         }else if(!old.equals(lines)){
@@ -91,13 +106,27 @@ public final class PlayerHudService {
         long a=n/div,b=(n%div)/(div/10);return a+(b==0?"":"."+b)+suffix;
     }
     private List<String> sidebarLines(Player p,PlayerProfile profile,RankDefinition rank,long coins){
-        return List.of("§8━━━━━━━━━━━━", "§d§lПРОФИЛЬ",
-          "§7"+profile.lastKnownName()+" §8| "+rank.color()+rank.displayName(),
-          "§fМонеты: §6"+compact(profile.balance()), "§fNXCoins: §d"+(coins<0?"…":compact(coins)),
-          "§8────────────", "§d§lСТАТИСТИКА",
-          "§fУбийства: §a"+compact(profile.kills()), "§fСмерти: §c"+compact(profile.deaths()),
-          "§8──────────── §r", "§fОнлайн: §a"+p.getServer().getOnlinePlayers().size()+"§7/"+p.getServer().getMaxPlayers(),
-          "§fПинг: §b"+p.getPing()+" §7мс", "§8━━━━━━━━━━━━ §r", "§d/menu §8• §7/quests");
+        boolean rich=rich(p);
+        String zone=p.getLevel()==null?"§7Загрузка":VisualTheme.zone(p.getLevel().getFolderName());
+        return lines(rich,profile.lastKnownName(),rank,profile.balance(),coins,profile.kills(),profile.deaths(),
+                p.getServer().getOnlinePlayers().size(),p.getServer().getMaxPlayers(),p.getPing(),zone);
+    }
+    static List<String> lines(boolean rich,String name,RankDefinition rank,long money,long coins,long kills,long deaths,
+                              int online,int max,int ping,String zone){
+        return List.of(
+          "§6━━━━━━━━━━━━",VisualTheme.icon(rich,7)+"§f"+name,
+          VisualTheme.icon(rich,4)+"§7Ранг: "+rank.color()+rank.displayName(),
+          VisualTheme.icon(rich,20)+"§7Зона: "+zone,
+          "§5────────────",
+          VisualTheme.icon(rich,1)+"§fМонеты §6"+compact(money),
+          VisualTheme.icon(rich,2)+"§fNXCoins §d"+(coins<0?"…":compact(coins)),
+          "§5──────────── §r",
+          VisualTheme.icon(rich,5)+"§fУбийства §a"+compact(kills),
+          VisualTheme.icon(rich,22)+"§fСмерти §c"+compact(deaths),
+          VisualTheme.icon(rich,7)+"§fОнлайн §a"+online+"§7/"+max,
+          VisualTheme.icon(rich,8)+"§fПинг §b"+ping+" §7мс",
+          "§6━━━━━━━━━━━━ §r",
+          VisualTheme.icon(rich,30)+"§d/menu §8│ §7/quests");
     }
     private int toScore(long value){return (int)Math.min(Integer.MAX_VALUE,value);}
 }

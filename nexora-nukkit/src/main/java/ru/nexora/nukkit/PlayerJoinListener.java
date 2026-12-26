@@ -3,8 +3,10 @@ package ru.nexora.nukkit;
 import cn.nukkit.Player;
 import cn.nukkit.event.EventHandler;
 import cn.nukkit.event.Listener;
+import cn.nukkit.event.EventPriority;
 import cn.nukkit.event.player.PlayerJoinEvent;
 import cn.nukkit.event.player.PlayerQuitEvent;
+import cn.nukkit.event.player.PlayerTeleportEvent;
 import ru.nexora.players.storage.PlayerRepository;
 
 import java.util.UUID;
@@ -46,9 +48,9 @@ public final class PlayerJoinListener implements Listener {
 
                     hud.show(online, profile, ranks.rank(uuid));
                     ranks.load(online);
-                    online.sendMessage("§5§lNEX§d§lORA §r§8» §fДобро пожаловать, §d"+online.getName()+"!");
+                    online.sendMessage(VisualTheme.icon(plugin.uiGlyphs(online),0)+VisualTheme.BRAND+" §8» §fДобро пожаловать, §d"+online.getName()+"!");
                     online.sendMessage("§7Начать игру: §d/menu §8• §7Задания: §d/quests §8• §7Помощь: §d/guide");
-                    online.sendMessage("§7Баланс: §6" + profile.balance() + " монет");
+                    online.sendMessage(VisualTheme.icon(plugin.uiGlyphs(online),1)+"§7Баланс: §6" + profile.balance() + " монет §8│ §7/hud §8• §7/uistyle");
                 });
             } catch (RuntimeException schedulingError) {
                 if (plugin.acceptsAsyncCallbacks()) {
@@ -56,6 +58,15 @@ public final class PlayerJoinListener implements Listener {
                 }
             }
         });
+    }
+
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void updateZone(PlayerTeleportEvent event){
+        if(event.getFrom()==null||event.getTo()==null||event.getFrom().getLevel()==event.getTo().getLevel())return;
+        Player player=event.getPlayer();
+        plugin.getServer().getScheduler().scheduleDelayedTask(plugin,()->{
+            if(player.isOnline())plugin.refreshPlayerHud(player);
+        },2);
     }
 
     @EventHandler

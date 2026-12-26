@@ -23,6 +23,7 @@ dependencies {
     implementation(project(":nexora-players"))
     implementation("org.xerial:sqlite-jdbc:3.49.1.0")
     compileOnly("com.nukkit-mot:nukkit-mot:1.26.70-R1")
+    testImplementation("com.nukkit-mot:nukkit-mot:1.26.70-R1")
 }
 
 // One 32px glyph cell is one compact badge; no multi-glyph horizontal scaling.

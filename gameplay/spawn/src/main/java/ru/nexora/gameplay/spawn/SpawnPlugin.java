@@ -36,6 +36,7 @@ public final class SpawnPlugin extends PluginBase implements Listener {
     private PvpPlugin pvp;
     private Path worldPath, coreFolder;
     private SpawnStorage spawnStorage;
+    private DecorationService decorating;
     private static final SpawnData HUB_SPAWN=new SpawnData(WORLD,0.5,HubLayout.FLOOR+1,HubLayout.SPAWN_Z+0.5,180,0);
     private static final int LOW_CHUNK=(-HubLayout.R)>>4, HIGH_CHUNK=HubLayout.R>>4;
     private static final int WIDTH=HIGH_CHUNK-LOW_CHUNK+1, TOTAL=WIDTH*WIDTH;
@@ -113,18 +114,23 @@ public final class SpawnPlugin extends PluginBase implements Listener {
                 +", основной /spawn "+(active()?"перенесён в цитадель":"не изменён")+".");
             return true;
         }
+        if(args.length==2&&args[0].equalsIgnoreCase("decorate")&&args[1].equalsIgnoreCase("plan")){
+            if(!(sender instanceof ConsoleCommandSender)){sender.sendMessage(PREFIX+"§cТолько из серверной консоли.");return true;}
+            DecorationService d=decoration(sender);if(d!=null)d.preview(sender);return true;
+        }
         if(args.length==2&&args[1].equals("CONFIRM")){
             if(!(sender instanceof ConsoleCommandSender)){sender.sendMessage(PREFIX+"§cТолько из серверной консоли.");return true;}
             switch(args[0].toLowerCase(Locale.ROOT)){
                 case "build" -> startBuild(sender);
                 case "activate" -> activate(sender);
                 case "deactivate" -> deactivate(sender);
-                default -> sender.sendMessage("nexhub build|activate|deactivate CONFIRM");
+                case "decorate" -> {DecorationService d=decoration(sender);if(d!=null)d.apply(sender);}
+                default -> sender.sendMessage("nexhub build|activate|deactivate|decorate CONFIRM");
             }
             return true;
         }
         if(!(sender instanceof Player p)){
-            sender.sendMessage("nexhub status | build CONFIRM | activate CONFIRM | deactivate CONFIRM");
+            sender.sendMessage("nexhub status | build CONFIRM | activate CONFIRM | deactivate CONFIRM | decorate plan | decorate CONFIRM");
             return true;
         }
         if(args.length==1&&args[0].equalsIgnoreCase("exit")){
@@ -133,6 +139,13 @@ public final class SpawnPlugin extends PluginBase implements Listener {
         }
         if(args.length!=0){p.sendMessage(PREFIX+"§7Используйте /nexhub или /nexhub exit.");return true;}
         enter(p);return true;
+    }
+    private DecorationService decoration(CommandSender sender){
+        if(!ready||building||hub==null||blueprint==null){sender.sendMessage(PREFIX+"§cГотовая независимая цитадель не найдена; ничего не изменено.");return null;}
+        try{
+            if(decorating==null)decorating=new DecorationService(this,hub,worldPath,spawnStorage,blueprint);
+            return decorating;
+        }catch(RuntimeException e){getLogger().error("Invalid decoration layout",e);sender.sendMessage(PREFIX+"§cПлан декора не прошёл проверку.");return null;}
     }
     private void enter(Player p){
         if(!ready||hub==null){p.sendMessage(PREFIX+"§cЦитадель ещё не готова.");return;}

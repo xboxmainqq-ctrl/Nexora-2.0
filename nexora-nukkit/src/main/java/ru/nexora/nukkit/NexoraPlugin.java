@@ -83,7 +83,8 @@ public final class NexoraPlugin extends PluginBase {
             getServer().getScheduler().scheduleRepeatingTask(this, () -> {
                 for (Player online : getServer().getOnlinePlayers().values()) refreshPlayerHud(online);
             }, 200);
-            getLogger().info("NEXORA Foundation 0.5 enabled on Nukkit-MOT.");
+            getLogger().info("NEXORA Foundation 0.6 enabled on Nukkit-MOT.");
+            getLogger().info("NEXORA UI resource pack loaded: "+uiPackLoaded());
         } catch (Exception exception) {
             acceptingAsyncCallbacks = false;
             getLogger().error("NEXORA failed to initialize; disabling plugin: " + exception);
@@ -104,8 +105,28 @@ public final class NexoraPlugin extends PluginBase {
         return false;
     }
 
+    public boolean uiPackLoaded(){
+        return getServer().getResourcePackManager().getPackById(VisualTheme.PACK_ID)!=null;
+    }
+    public boolean uiGlyphs(Player p){return hudService!=null&&hudService.rich(p);}
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if(command.getName().equalsIgnoreCase("uistyle")){
+            if(!(sender instanceof Player p)||args.length>0&&args[0].equalsIgnoreCase("status")){
+                sender.sendMessage(VisualTheme.BRAND+" §8» §fРесурс-пак GUI: "+(uiPackLoaded()?"§aзагружен":"§cне загружен"));
+                return true;
+            }
+            if(hudService==null)return true;
+            if(!VisualTheme.packLoaded(p)){
+                p.sendMessage("§eРесурс-пак GUI недоступен. Используется обычное оформление.");return true;
+            }
+            try{
+                boolean enabled=hudService.toggleStyle(p);
+                p.sendMessage(VisualTheme.BRAND+" §8» §fИконки интерфейса: "+(enabled?"§aвключены":"§7выключены"));
+                refreshPlayerHud(p);
+            }catch(java.io.IOException e){p.sendMessage("§cНе удалось сохранить настройку.");}
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("hud") && sender instanceof Player p) {
             if (hudService != null) {
                 try { boolean enabled = hudService.toggle(p);
