@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class ServerCommandService implements Listener {
-    private static final String PREFIX = "§6NEXORA §8» §r";
+    private static final String PREFIX = "§5§lNEX§d§lORA §r§8» §r";
     private final NexoraPlugin plugin;
     private final SpawnStorage spawnStorage;
     private final Path rulesFile;
@@ -68,7 +68,7 @@ public final class ServerCommandService implements Listener {
             Level level = plugin.getServer().getLevelByName(data.world());
             if (level == null) { player.sendMessage(PREFIX + "§cМир спавна не загружен: §f" + data.world()); return true; }
             Location target = new Location(data.x(), data.y(), data.z(), data.yaw(), data.pitch(), level);
-            player.sendMessage(player.teleport(target, null)
+            player.sendMessage(player.teleport(target, cn.nukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN)
                     ? PREFIX + "§aВы телепортированы на спавн."
                     : PREFIX + "§cНе удалось телепортироваться на спавн.");
         } catch (IOException ex) {
@@ -240,7 +240,15 @@ public final class ServerCommandService implements Listener {
 
     private boolean help(CommandSender sender, String[] args) {
         if (!noArgs(sender, args)) return true;
-        sender.sendMessage("§6§lКоманды NEXORA");
+        sender.sendMessage("§5§lNEX§d§lORA §r§8» §fПутеводитель");
+        sender.sendMessage("§d/menu §7— главное меню • §d/guide §7— как начать");
+        sender.sendMessage("§d/quests §7— задания • §d/farmer §7— фермер");
+        sender.sendMessage("§d/shop §7— магазин • §d/sell §7— скупщик");
+        sender.sendMessage("§d/donate §7— донат • §d/cases §7— кейсы");
+        sender.sendMessage("§d/kit §7— наборы • §d/settings §7— настройки");
+        sender.sendMessage("§d/nexhub §7— цитадель • §d/profile §7— профиль");
+        sender.sendMessage("§d/home §7— дом • §d/rtp §7— в мир грифа");
+        sender.sendMessage("§d/tpa §7— запрос телепорта • §d/warps §7— варпы");
         sender.sendMessage("§e/spawn §7— телепортация на спавн");
         sender.sendMessage("§e/balance §7— ваш баланс");
         sender.sendMessage("§e/msg <игрок> <текст> §7— личное сообщение");

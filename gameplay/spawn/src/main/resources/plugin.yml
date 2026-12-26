@@ -1,0 +1,16 @@
+name: NEXORA_Spawn
+main: ru.nexora.gameplay.spawn.SpawnPlugin
+version: 0.3.0
+api: ["1.0.0"]
+author: NEXORA
+depend: [NEXORA, NEXORA_PvP]
+commands:
+  nexhub:
+    description: "NEXORA — центральная цитадель"
+    usage: "/nexhub"
+    permission: nexora.hub.use
+permissions:
+  nexora.hub.use:
+    default: true
+  nexora.hub.edit:
+    default: op

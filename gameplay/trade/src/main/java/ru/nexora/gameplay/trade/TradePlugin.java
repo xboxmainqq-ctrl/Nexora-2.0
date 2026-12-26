@@ -61,10 +61,20 @@ public final class TradePlugin extends PluginBase implements Listener {
         for(Product a:products.values()){
             if(slot%9==8)slot+=2;
             if(slot>=44)break;
-            buttons.add(new ChestUI.Button(slot++,a.id(),"§f"+a.name()+" ×16",q->trade(q,buy,a,16),"§6"+(buy?a.buy():a.sell())*16+" монет", "§7Нажмите для "+(buy?"покупки":"продажи")));
+            buttons.add(new ChestUI.Button(slot++,a.id(),"§f"+a.name(),q->quantity(q,buy,a),"§6"+(buy?a.buy():a.sell())+" монет за шт.", "§7Выбрать количество"));
         }
         buttons.add(new ChestUI.Button(45,262,"§7Назад",q->getServer().dispatchCommand(q,"menu")));
         ui.open(p,buy?"§5✦ NEXORA • МАГАЗИН":"§6✦ NEXORA • СКУПЩИК",buttons);
+    }
+    private void quantity(Player p,boolean buy,Product product){
+        List<ChestUI.Button> buttons=new ArrayList<>();
+        buttons.add(new ChestUI.Button(13,product.id(),"§d"+product.name(),null,buy?"§7Покупка":"§7Продажа"));
+        int[] counts={1,16,32,64};
+        for(int i=0;i<counts.length;i++){int count=counts[i];
+            buttons.add(new ChestUI.Button(20+i,product.id(),"§f×"+count,q->trade(q,buy,product,count),"§6"+((long)count*(buy?product.buy():product.sell()))+" монет",buy?"§7Нажмите, чтобы купить":"§7Нажмите, чтобы продать"));
+        }
+        buttons.add(new ChestUI.Button(45,262,"§7К товарам",q->show(q,buy)));
+        ui.open(p,buy?"ПОКУПКА":"ПРОДАЖА",buttons);
     }
     private boolean allowed(Player p){return p!=null&&p.isOnline()&&p.isSurvival()&&!pvp.inCombat(p);}
     private int count(Player p,Product product){

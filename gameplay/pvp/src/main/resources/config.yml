@@ -4,4 +4,4 @@ spawn-radius: 48
 # Пустое значение: используется главный мир сервера.
 spawn-world: ""
 # Центр — стандартная точка спавна выбранного мира.
-blocked-commands: [spawn, hub, home, sethome, rtp, warp, tpa, tpaccept, tp, teleport, back, fly, heal, feed]
+blocked-commands: [spawn, hub, nexhub, home, sethome, rtp, warp, warps, tpa, tpaccept, tp, teleport, back, fly, heal, feed]

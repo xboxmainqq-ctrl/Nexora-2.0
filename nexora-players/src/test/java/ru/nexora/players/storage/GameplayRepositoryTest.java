@@ -11,6 +11,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class GameplayRepositoryTest {
  @TempDir Path temp;
  private void migrate(SqliteDatabaseService db)throws Exception{new MigrationRunner(db).migrate(List.of(new PlayerSchemaMigration(),new RankSchemaMigration(),new GameplaySchemaMigration())).get();}
+ @Test void hudCoinsReadDoesNotCreateRows()throws Exception{
+  try(var db=new SqliteDatabaseService(temp.resolve("hud.db"))){
+   migrate(db);UUID id=UUID.randomUUID();new PlayerRepository(db).loadOrCreate(id,"Hud").get();
+   var game=new GameplayRepository(db);assertEquals(0L,game.coins(id).get());
+   db.execute(c->{try(var s=c.prepareStatement("SELECT COUNT(*) FROM nx_gameplay_wallet WHERE uuid=?")){
+    s.setString(1,id.toString());try(var rows=s.executeQuery()){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}
+   }}).get();
+   game.grant(id,42,0).get();assertEquals(42L,game.coins(id).get());
+  }
+ }
  @Test void questsAndCoinsPersistWithoutDuplicateClaims()throws Exception{
   Path file=temp.resolve("game.db");UUID id=UUID.randomUUID();
   try(var db=new SqliteDatabaseService(file)){

@@ -1,10 +1,13 @@
 name: NEXORA
 main: ru.nexora.nukkit.NexoraPlugin
-version: "0.2.0"
+version: "0.3.0"
 api: ["1.0.0"]
 author: NEXORA
 description: Hybrid Grief server foundation for Nukkit-MOT
 commands:
+  hud:
+    description: Включает или выключает личный скорборд
+    usage: /hud
   balance:
     description: Показывает баланс игрока
     usage: "/balance"

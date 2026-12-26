@@ -46,5 +46,7 @@ jobs:
             gameplay/ui/build/libs/NEXORA_UI-0.1.0-SNAPSHOT.jar
             gameplay/donate/build/libs/NEXORA_Donate-0.1.0-SNAPSHOT.jar
             gameplay/essentials/build/libs/NEXORA_Essentials-0.1.0-SNAPSHOT.jar
+            gameplay/quests/build/libs/NEXORA_Quests-0.3.0.jar
+            gameplay/spawn/build/libs/NEXORA_Spawn-0.3.0.jar
           if-no-files-found: error
           retention-days: 14

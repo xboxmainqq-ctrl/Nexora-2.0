@@ -10,16 +10,17 @@ import cn.nukkit.event.entity.EntityDamageByEntityEvent;
 import cn.nukkit.event.player.PlayerDeathEvent;
 import cn.nukkit.plugin.PluginBase;
 import ru.nexora.nukkit.NexoraPlugin;
+import ru.nexora.gameplay.ui.ChestUI;
 import java.util.*;
 
 public final class EventsPlugin extends PluginBase implements Listener {
  private record Score(String name,int points){}
  private final Map<UUID,Score> scores=new HashMap<>();
  private final Map<UUID,Set<UUID>> opponents=new HashMap<>();
- private NexoraPlugin core;private String mode="";private long end,next;private UUID eventId;
+ private NexoraPlugin core;private ChestUI ui;private String mode="";private long end,next;private UUID eventId;
  private int duration,interval,min,prize;private boolean auto,turn;
  @Override public void onEnable(){
-  core=(NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");saveDefaultConfig();
+  core=(NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");ui=(ChestUI)getServer().getPluginManager().getPlugin("NEXORA_UI");saveDefaultConfig();
   duration=Math.clamp(getConfig().getInt("duration-seconds",300),60,1800);
   interval=Math.clamp(getConfig().getInt("interval-minutes",30),5,240);
   min=Math.clamp(getConfig().getInt("min-players",2),1,100);prize=Math.clamp(getConfig().getInt("winner-coins",150),1,10000);
@@ -64,6 +65,19 @@ public final class EventsPlugin extends PluginBase implements Listener {
    if(a.length!=1){s.sendMessage("§e/eventadmin farm|pvp|stop");return true;}
    if(a[0].equals("stop")){mode="";scores.clear();opponents.clear();next=System.currentTimeMillis()+interval*60000L;getServer().broadcastMessage("§eИвент остановлен без награды.");}
    else if(mode.isEmpty()&&Set.of("farm","pvp").contains(a[0]))start(a[0]);else s.sendMessage("§cНеверный тип или ивент уже идёт.");return true;
+  }
+  if(s instanceof Player p){
+   List<ChestUI.Button> buttons=new ArrayList<>();
+   if(mode.isEmpty())buttons.add(new ChestUI.Button(22,347,"§7Сейчас нет ивента",null,"§7Автоинтервал: "+interval+" мин.","§7Приз: §6"+prize+" монет"));
+   else{
+    buttons.add(new ChestUI.Button(13,399,"§d"+name(),null,"§7Осталось: "+Math.max(0,(end-System.currentTimeMillis())/1000)+" сек.","§7Приз: §6"+prize+" монет"));
+    List<Score> top=scores.values().stream().sorted(Comparator.comparingInt(Score::points).reversed()).limit(5).toList();
+    for(int i=0;i<top.size();i++){Score r=top.get(i);buttons.add(new ChestUI.Button(20+i,266,"§6#"+(i+1)+" §f"+r.name(),null,"§7Очки: §a"+r.points()));}
+    buttons.add(new ChestUI.Button(31,339,"§bТвои очки: "+scores.getOrDefault(p.getUniqueId(),new Score("",0)).points(),null));
+   }
+   buttons.add(new ChestUI.Button(45,262,"§7Назад",q->getServer().dispatchCommand(q,"menu")));
+   buttons.add(new ChestUI.Button(50,347,"§aОбновить",q->getServer().dispatchCommand(q,"event")));
+   ui.open(p,"ИВЕНТЫ",buttons);return true;
   }
   if(mode.isEmpty()){s.sendMessage("§7Сейчас нет ивента. Автоинтервал "+interval+" мин.");return true;}
   s.sendMessage("§d"+name()+" §fосталось "+Math.max(0,(end-System.currentTimeMillis())/1000)+" сек.");

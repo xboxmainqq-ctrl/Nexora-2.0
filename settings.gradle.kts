@@ -5,3 +5,5 @@ include("gameplay:trade", "gameplay:events", "gameplay:admin")
 include("gameplay:ui")
 include("gameplay:donate")
 include("gameplay:essentials")
+
+include("gameplay:quests", "gameplay:spawn")

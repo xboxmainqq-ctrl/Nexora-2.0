@@ -1,9 +1,12 @@
 name: NEXORA_Essentials
 main: ru.nexora.gameplay.essentials.EssentialsPlugin
-version: "0.2.0"
+version: "0.3.0"
 api: ["1.0.0"]
 depend: [NEXORA, NEXORA_UI, NEXORA_PvP]
 commands:
+  tptoggle:
+    description: Переключить входящие запросы телепортации
+    usage: /tptoggle
   tpa:
     description: Запрос телепортации
     usage: /tpa <ник>

@@ -1,6 +1,6 @@
 name: NEXORA_Grief
 main: ru.nexora.gameplay.survival.GriefPlugin
-version: "0.2.0"
+version: "0.3.0"
 api: ["1.0.0"]
 depend: [NEXORA, NEXORA_PvP, NEXORA_UI]
 author: NEXORA

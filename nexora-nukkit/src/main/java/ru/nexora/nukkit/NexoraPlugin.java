@@ -33,6 +33,7 @@ public final class NexoraPlugin extends PluginBase {
     private ServerCommandService commandService;
     private RankService rankService;
     private RankCommandService rankCommandService;
+    private final java.util.Set<UUID> hudReads = new java.util.HashSet<>();
     private volatile boolean acceptingAsyncCallbacks = true;
 
     @Override
@@ -50,7 +51,7 @@ public final class NexoraPlugin extends PluginBase {
             moduleManager.register(playerModule);
             moduleManager.enableAll();
 
-            hudService = new PlayerHudService();
+            hudService = new PlayerHudService(dataDirectory.resolve("hud.properties"));
             rankService = new RankService(this, playerModule.rankRepository());
             rankCommandService = new RankCommandService(this, rankService);
 
@@ -79,6 +80,9 @@ public final class NexoraPlugin extends PluginBase {
             getServer().getPluginManager().registerEvents(
                     new PlayerCombatListener(this, playerModule.repository(), hudService), this);
 
+            getServer().getScheduler().scheduleRepeatingTask(this, () -> {
+                for (Player online : getServer().getOnlinePlayers().values()) refreshPlayerHud(online);
+            }, 200);
             getLogger().info("NEXORA Foundation 0.3 enabled on Nukkit-MOT.");
         } catch (Exception exception) {
             acceptingAsyncCallbacks = false;
@@ -102,6 +106,15 @@ public final class NexoraPlugin extends PluginBase {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("hud") && sender instanceof Player p) {
+            if (hudService != null) {
+                try { boolean enabled = hudService.toggle(p);
+                    p.sendMessage("§5§lNEXORA §r§8» §fСкорборд: " + (enabled ? "§aвключён" : "§7выключен"));
+                    if (enabled) refreshPlayerHud(p);
+                } catch (java.io.IOException error) { p.sendMessage("§cНе удалось сохранить настройку."); }
+            }
+            return true;
+        }
         if (rankCommandService != null && rankCommandService.handle(sender, command.getName(), args)) return true;
         if (commandService != null && commandService.handle(sender, command.getName(), label, args)) return true;
         if (!command.getName().equalsIgnoreCase("balance")) return false;
@@ -146,6 +159,15 @@ public final class NexoraPlugin extends PluginBase {
         return true;
     }
 
+    public java.util.concurrent.CompletableFuture<java.util.Optional<PlayerProfile>> gameplayProfile(UUID id) {
+        if (!acceptingAsyncCallbacks || playerModule == null)
+            return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("Foundation disabled"));
+        return playerModule.repository().find(id);
+    }
+    public ru.nexora.api.database.DatabaseService gameplayDatabase() {
+        if (!acceptingAsyncCallbacks || database == null) throw new IllegalStateException("Foundation disabled");
+        return database;
+    }
     public ru.nexora.players.storage.GameplayRepository gameplay() {
         if(!acceptingAsyncCallbacks||playerModule==null)throw new IllegalStateException("Foundation disabled");
         return playerModule.gameplay();
@@ -197,16 +219,22 @@ public final class NexoraPlugin extends PluginBase {
         });
     }
 
-    void refreshPlayerHud(Player player) {
+    public void refreshPlayerHud(Player player) {
         if (playerModule == null || hudService == null || rankService == null) return;
         UUID uuid = player.getUniqueId();
-        playerModule.repository().find(uuid).whenComplete((profile, error) -> {
-            if (!acceptingAsyncCallbacks || error != null || profile.isEmpty()) return;
-            getServer().getScheduler().scheduleTask(this, () -> {
-                Player online = getServer().getPlayer(uuid).orElse(null);
-                if (online != null && acceptingAsyncCallbacks) hudService.update(online, profile.get(), rankService.rank(uuid));
+        if (!hudReads.add(uuid)) return;
+        playerModule.repository().find(uuid).thenCombine(playerModule.gameplay().coins(uuid),
+                (profile, wallet) -> new java.util.AbstractMap.SimpleImmutableEntry<>(profile, wallet))
+            .whenComplete((result, error) -> {
+                if (!acceptingAsyncCallbacks) return;
+                getServer().getScheduler().scheduleTask(this, () -> {
+                    hudReads.remove(uuid);
+                    Player online = getServer().getPlayer(uuid).orElse(null);
+                    if (online != null && acceptingAsyncCallbacks && error == null && result.getKey().isPresent()) {
+                        hudService.update(online, result.getKey().get(), rankService.rank(uuid), result.getValue());
+                    }
+                });
             });
-        });
     }
 
     boolean acceptsAsyncCallbacks() {

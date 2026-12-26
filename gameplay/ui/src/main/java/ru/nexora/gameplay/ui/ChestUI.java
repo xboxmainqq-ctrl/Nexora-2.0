@@ -40,10 +40,11 @@ public final class ChestUI extends PluginBase implements Listener {
         Menu(String title,List<Button> list){
             super(null,InventoryType.DOUBLE_CHEST);label=title;
             list.forEach(b->{if(b.slot>=0&&b.slot<54)buttons.put(b.slot,b);});
-            buttons.putIfAbsent(53,new Button(53,166,"§cЗакрыть",p->{}));
+            buttons.putIfAbsent(53,new Button(53,166,"§cЗакрыть",p->{},"§7Вернуться в игру"));
+            if(!label.contains("ГЛАВНОЕ МЕНЮ"))buttons.putIfAbsent(49,new Button(49,399,"§dГлавное меню",command("menu"),"§7Все разделы NEXORA"));
             for(int i=0;i<54;i++){
                 Button b=buttons.get(i);
-                if(b==null){if(i<9||i>=45)setItem(i,icon(160,7,"§8 ",List.of()),false);}
+                if(b==null){if(i<9||i>=45||i%9==0||i%9==8)setItem(i,icon(160,i==4||i==49?9:i%2==0?10:2,"§r ",List.of()),false);}
                 else setItem(i,icon(b.icon(),0,b.name(),b.lore()),false);
             }
         }
@@ -73,6 +74,7 @@ public final class ChestUI extends PluginBase implements Listener {
             for(int dx=-1;dx<=1;dx++)if(level.getBlock(new Vector3(x+dx,yy,z)).isAir()&&level.getBlock(new Vector3(x+dx+1,yy,z)).isAir()){pos=new Pos(level,x+dx,yy,z);break;}
         }
         if(pos==null){p.sendMessage("§cДля меню нужно свободное место рядом. Перейдите на открытое место.");return;}
+        title=theme(title);
         Menu m=new Menu(title,buttons);Session s=new Session(pos,m);sessions.put(p.getUniqueId(),s);
         try{
             p.dataPacket(chest(p,pos.x,pos.y,pos.z));p.dataPacket(chest(p,pos.x+1,pos.y,pos.z));
@@ -128,20 +130,74 @@ public final class ChestUI extends PluginBase implements Listener {
     @EventHandler public void teleport(PlayerTeleportEvent e){close(e.getPlayer());}
     @EventHandler public void death(PlayerDeathEvent e){close(e.getEntity());}
     @Override public void onDisable(){for(Player p:getServer().getOnlinePlayers().values())close(p);sessions.clear();}
+    public static String theme(String title){
+        String text=title.replaceAll("§[0-9a-fk-orA-FK-OR]", "").replace("✦","").trim();
+        if(text.startsWith("NEXORA"))text=text.substring(6).replaceFirst("^\\s*[•|]\\s*", "").trim();
+        return "§5§lNEX§d§lORA §r§8» §f"+text;
+    }
     private Consumer<Player> command(String name){return p->getServer().dispatchCommand(p,name);}
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         if(!(sender instanceof Player p))return true;
-        open(p,"§5✦ NEXORA • МЕНЮ",List.of(
-                new Button(10,388,"§aМагазин",command("shop"),"§7Покупка ресурсов"),
+        String name=cmd.getName();
+        if(name.equals("profile")){
+            var core=(ru.nexora.nukkit.NexoraPlugin)getServer().getPluginManager().getPlugin("NEXORA");
+            UUID id=p.getUniqueId();
+            core.gameplayProfile(id).thenCombine(core.gameplay().wallet(id),(profile,wallet)->new AbstractMap.SimpleImmutableEntry<>(profile,wallet)).whenComplete((result,error)->{
+                if(!isEnabled())return;
+                getServer().getScheduler().scheduleTask(this,()->{
+                    Player q=getServer().getPlayer(id).orElse(null);if(q==null)return;
+                    if(error!=null||result.getKey().isEmpty()){q.sendMessage("§cПрофиль пока недоступен.");return;}
+                    var profile=result.getKey().get();var wallet=result.getValue();var rank=core.gameplayRank(id);
+                    open(q,"ПРОФИЛЬ",List.of(
+                        new Button(13,339,"§d"+profile.lastKnownName(),null,"§7Привилегия: "+rank.color()+rank.displayName()),
+                        new Button(20,266,"§6Монеты: "+profile.balance(),null,"§7Игровой баланс"),
+                        new Button(22,264,"§dNXCoins: "+wallet.coins(),command("donate"),"§7Донат-валюта"),
+                        new Button(24,130,"§dКлючи: "+wallet.keys(),command("cases"),"§7Открыть кейсы"),
+                        new Button(30,276,"§aУбийства: "+profile.kills(),null),
+                        new Button(32,352,"§cСмерти: "+profile.deaths(),null),
+                        new Button(40,347,"§bИгровое время",command("playtime"),"§7Посмотреть наигранное время")
+                    ));
+                });
+            });return true;
+        }
+        if(name.equals("settings")){
+            open(p,"НАСТРОЙКИ",List.of(
+                new Button(20,347,"§dСкорборд",command("hud"),"§7Нажми: скрыть / показать","§7Настройка сохраняется"),
+                new Button(22,340,"§bПутеводитель",command("guide"),"§7Подсказки по игре"),
+                new Button(31,368,"§bЗапросы телепортации",command("tptoggle"),"§7Нажми: разрешить / запретить TPA"),
+                new Button(24,339,"§aПравила",command("rules"),"§7Правила честной игры")
+            ));return true;
+        }
+        if(name.equals("guide")){
+            open(p,"ПУТЕВОДИТЕЛЬ",List.of(
+                new Button(10,54,"§e1. Старт",command("kit"),"§7Получить набор • /kit"),
+                new Button(12,368,"§b2. Выход в мир",command("rtp"),"§7Случайная телепортация"),
+                new Button(14,340,"§d3. Квесты",command("quests"),"§7Сюжет и ежедневки"),
+                new Button(16,354,"§a4. Заработок",command("farmer"),"§7Фермер и скупщик"),
+                new Button(28,388,"§6Экономика",command("shop"),"§7Магазин /shop","§7Продажа /sell"),
+                new Button(30,345,"§bКланы",command("clan"),"§7Клан • /clan","§7Чат • /cc"),
+                new Button(32,276,"§cPvP",command("pvprules"),"§7Не выходи из боя"),
+                new Button(34,130,"§dДонат и кейсы",command("donate"),"§7NXCoins и бесплатные ключи"),
+                new Button(40,339,"§fПолезные команды",null,"§7/spawn • /home • /sethome","§7/tpa • /back • /warps","§7/pay • /balance • /report")
+            ));return true;
+        }
+        open(p,"ГЛАВНОЕ МЕНЮ",List.of(
+                new Button(4,399,"§d§lДобро пожаловать!",null,"§7NEXORA • GRIEF","§7Выбери раздел ниже"),
+                new Button(10,388,"§6Магазин",command("shop"),"§7Покупка ресурсов"),
                 new Button(12,266,"§6Скупщик",command("sell"),"§7Продажа ресурсов"),
-                new Button(14,296,"§aФермер",command("farmer"),"§7Задания и награды"),
+                new Button(14,296,"§aФермер",command("farmer"),"§7Урожай и награды"),
                 new Button(16,54,"§eКиты",command("kit"),"§7Бесплатные наборы"),
-                new Button(28,264,"§dДонат",command("donshop"),"§7Магазин косметики"),
-                new Button(30,130,"§6Кейсы",command("cases"),"§7Бесплатные ключи за задания"),
-                new Button(32,276,"§cPvP",command("pvprules"),"§7Боевой режим"),
-                new Button(34,345,"§bКланы",command("clan"),"§7Управление кланом"),
-                new Button(38,339,"§fПрофиль",command("rank"),"§7Ваш ранг и баланс"),
-                new Button(40,345,"§aВарпы",command("warps"),"§7Телепорты"),
+                new Button(20,340,"§dКвесты",command("quests"),"§7Начни свою историю"),
+                new Button(22,130,"§dКейсы",command("cases"),"§7Бесплатные ключи"),
+                new Button(24,264,"§dДонат",command("donate"),"§7Валюта и предметы"),
+                new Button(28,276,"§cPvP",command("pvprules"),"§7Боевой режим"),
+                new Button(30,345,"§bКланы",command("clan"),"§7Управление кланом"),
+                new Button(32,339,"§fПрофиль",command("profile"),"§7Ранг, баланс, статистика"),
+                new Button(34,347,"§aИвенты",command("event"),"§7Турниры и награды"),
+                new Button(38,345,"§bВарпы",command("warps"),"§7Телепорты"),
+                new Button(40,399,"§dСпавн",command("nexhub"),"§7Цитадель NEXORA"),
+                new Button(42,340,"§bПутеводитель",command("guide"),"§7Как начать"),
+                new Button(45,347,"§7Настройки",command("settings")),
                 new Button(48,381,"§bДом",command("home")),
                 new Button(50,368,"§aRTP",command("rtp"))));
         return true;

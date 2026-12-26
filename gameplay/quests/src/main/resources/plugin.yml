@@ -1,0 +1,11 @@
+name: NEXORA_Quests
+main: ru.nexora.gameplay.quests.QuestsPlugin
+version: "0.3.0"
+api: ["1.0.0"]
+depend: [NEXORA, NEXORA_UI]
+author: NEXORA
+commands:
+  quests:
+    description: Путь героя и ежедневные испытания
+    usage: /quests [story|daily|claim <id>]
+    aliases: [quest, tasks]

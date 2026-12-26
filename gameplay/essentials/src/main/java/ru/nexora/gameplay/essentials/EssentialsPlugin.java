@@ -57,9 +57,17 @@ public final class EssentialsPlugin extends PluginBase implements Listener {
  @Override public boolean onCommand(CommandSender s,Command c,String label,String[] a){
   if(!(s instanceof Player p)){s.sendMessage("Только из игры.");return true;}UUID id=p.getUniqueId();String cmd=c.getName();
   switch(cmd){
+   case "tptoggle" -> {
+    String key="tpa.disabled."+id;
+    boolean disable=!data.containsKey(key);
+    if(!change(key,disable?"true":null)){p.sendMessage("§cНе удалось сохранить настройку.");break;}
+    if(disable)requests.remove(id);
+    p.sendMessage("§5§lNEX§d§lORA §r§8» §fЗапросы телепортации: "+(disable?"§cвыключены":"§aвключены"));
+   }
    case "tpa" -> {
     if(a.length!=1||!canTeleport(p)){p.sendMessage("§e/tpa <ник>");break;}Player target=getServer().getPlayerExact(a[0]);
     if(target==null||target.getUniqueId().equals(id)||pvp.inCombat(target)){p.sendMessage("§cИгрок недоступен.");break;}
+    if(data.containsKey("tpa.disabled."+target.getUniqueId())){p.sendMessage("§eИгрок отключил запросы телепортации.");break;}
     Request old=requests.get(target.getUniqueId());if(old!=null&&old.expires()>System.currentTimeMillis()){p.sendMessage("§eУ игрока уже есть запрос.");break;}
     requests.put(target.getUniqueId(),new Request(id,System.currentTimeMillis()+tpTimeout*1000L));p.sendMessage("§aЗапрос отправлен.");target.sendMessage("§b"+p.getName()+" хочет к вам: /tpaccept или /tpdeny");
    }

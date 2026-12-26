@@ -1,0 +1,7 @@
+# Прогресс отключён в мирaх лобби/спавна.
+excluded-worlds:
+  - nexus_spawn
+  - nexora_spawn
+  - nexora_hub
+  - spawn
+  - hub

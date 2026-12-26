@@ -32,6 +32,13 @@ public final class GameplayRepository {
   return new Wallet(coins,keys,crops,claimed,Map.copyOf(cosmetics));
  }
  public CompletableFuture<Wallet> wallet(UUID id){return transaction(c->read(c,id));}
+ /** Read-only balance for HUD refresh; does not create daily farmer rows. */
+ public CompletableFuture<Long> coins(UUID id){
+  CompletableFuture<Long> result=new CompletableFuture<>();
+  db.execute(c->{try(PreparedStatement p=c.prepareStatement("SELECT coins FROM nx_gameplay_wallet WHERE uuid=?")){
+   p.setString(1,id.toString());try(ResultSet r=p.executeQuery()){result.complete(r.next()?r.getLong(1):0L);}
+  }}).exceptionally(e->{result.completeExceptionally(e);return null;});return result;
+ }
  private void change(Connection c,UUID id,long coins,long keys)throws SQLException{
   ensure(c,id);
   try(PreparedStatement p=c.prepareStatement("UPDATE nx_gameplay_wallet SET coins=coins+?,keys=keys+? WHERE uuid=? AND coins+? BETWEEN 0 AND 1000000000 AND keys+? BETWEEN 0 AND 1000000")){

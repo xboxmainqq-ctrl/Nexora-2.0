@@ -75,7 +75,7 @@ public final class GriefPlugin extends PluginBase {
                     Level level=getServer().getLevelByName(world);if(level==null){p.sendMessage("§cМир дома не загружен.");break;}
                     Location target=new Location(Double.parseDouble(a[1]),Double.parseDouble(a[2]),Double.parseDouble(a[3]),Double.parseDouble(a[4]),Double.parseDouble(a[5]),level);
                     if(!Double.isFinite(target.x)||!Double.isFinite(target.y)||!Double.isFinite(target.z))throw new IllegalArgumentException();
-                    if(p.teleport(level.getSafeSpawn(target),null)){cooldown.put(p.getUniqueId(),now+homeDelay*1000L);p.sendMessage("§aВы дома.");}else p.sendMessage("§cТелепортация отменена.");
+                    if(p.teleport(level.getSafeSpawn(target),cn.nukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN)){cooldown.put(p.getUniqueId(),now+homeDelay*1000L);p.sendMessage("§aВы дома.");}else p.sendMessage("§cТелепортация отменена.");
                 }catch(RuntimeException e){p.sendMessage("§cДом недоступен. Установите новый.");}
             }
             case "kit" -> {
@@ -105,7 +105,14 @@ public final class GriefPlugin extends PluginBase {
     private String title(String clan){return data.getProperty("clan."+clan+".name",clan);}
     private long size(String clan){return data.stringPropertyNames().stream().filter(k->k.endsWith(".clan")&&clan.equals(data.getProperty(k))).count();}
     private boolean clanCommand(Player p,String[] a){
-        if(a.length==0){p.sendMessage("§d/clan create <имя> | invite <ник> | accept | info | leave | kick <ник>");return true;}
+        if(a.length==0){
+            String clan=clan(p.getUniqueId());
+            ui.open(p,"§dNEXORA • КЛАНЫ",List.of(
+                new ChestUI.Button(13,345,clan==null?"§7Вы не в клане":"§d"+title(clan),null,clan==null?"§7Создайте свой или примите приглашение":"§7Участников: "+size(clan)),
+                new ChestUI.Button(20,339,"§aСоздать",null,"§7/clan create <имя>"),
+                new ChestUI.Button(22,388,"§aПринять приглашение",q->getServer().dispatchCommand(q,"clan accept"),"§7Вступить в клан"),
+                new ChestUI.Button(24,340,"§bУправление",null,"§7/clan invite <ник>","§7/clan kick <ник>","§7/clan leave","§7/cc <текст>"),
+                new ChestUI.Button(45,262,"§7Назад",q->getServer().dispatchCommand(q,"menu"))));return true;}
         UUID id=p.getUniqueId();String current=clan(id);
         switch(a[0].toLowerCase(Locale.ROOT)){
             case "info" -> p.sendMessage(current==null?"§7Вы не в клане.":"§dКлан "+title(current)+" §f• "+size(current)+" участник(ов)");
@@ -188,7 +195,7 @@ public final class GriefPlugin extends PluginBase {
             if(!Set.of(Block.GRASS,Block.DIRT,Block.STONE,Block.SAND,Block.GRAVEL,Block.SNOW_BLOCK).contains(base.getId()))continue;
             Position dest=new Position(x+0.5,y+1,z+0.5,level);
             if(!base.isSolid()||!level.getBlock(x,y+1,z).isAir()||!level.getBlock(x,y+2,z).isAir()||pvp.protectedLocation(dest))continue;
-            if(p.teleport(dest,null)){rtpCooldown.put(id,now+Math.clamp(getConfig().getInt("rtp-cooldown-seconds",120),30,600)*1000L);p.sendMessage("§aВы в мире грифа.");return;}
+            if(p.teleport(dest,cn.nukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN)){rtpCooldown.put(id,now+Math.clamp(getConfig().getInt("rtp-cooldown-seconds",120),30,600)*1000L);p.sendMessage("§aВы в мире грифа.");return;}
         }
         p.sendMessage("§eНе нашёл безопасное место среди загруженных чанков. Отойдите от спавна или повторите позже.");
     }

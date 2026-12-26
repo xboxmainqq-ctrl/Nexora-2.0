@@ -6,99 +6,98 @@ import cn.nukkit.network.protocol.types.SortOrder;
 import cn.nukkit.scoreboard.scoreboard.IScoreboard;
 import cn.nukkit.scoreboard.scoreboard.Scoreboard;
 import cn.nukkit.scoreboard.scorer.PlayerScorer;
+import cn.nukkit.scoreboard.scorer.FakeScorer;
 import ru.nexora.players.model.PlayerProfile;
 import ru.nexora.players.model.RankDefinition;
+import java.util.*;
+import java.nio.file.*;
+import java.io.*;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
-/**
- * Main-thread-only presentation layer for the player's compact sidebar and TAB score.
- * Database work is deliberately kept outside this class.
- */
+/** Main-thread HUD; changes individual lines instead of resending the full scoreboard. */
 public final class PlayerHudService {
+    private static final String TITLE="§5§lNEX§d§lORA §r§8• §fGRIEF";
     private final Map<UUID, IScoreboard> sidebars = new HashMap<>();
+    private final Map<UUID, List<String>> rendered = new HashMap<>();
+    private final Map<UUID, Long> wallet = new HashMap<>();
     private final Map<UUID, PlayerScorer> tabScorers = new HashMap<>();
-    private final IScoreboard tabScoreboard = new Scoreboard(
-            "nexora_tab",
-            "§5✦ §dNEXORA §5✦",
-            "dummy",
-            SortOrder.DESCENDING
-    );
+    private final IScoreboard tabScoreboard = new Scoreboard("nexora_tab", TITLE, "dummy", SortOrder.DESCENDING);
+    private final Properties preferences=new Properties();
+    private final Path settings;
 
-    public void show(Player player, PlayerProfile profile) {
-        show(player, profile, RankDefinition.get("default"));
+    public PlayerHudService(Path settings) throws IOException {
+        this.settings=settings;
+        if(Files.exists(settings))try(Reader r=Files.newBufferedReader(settings)){preferences.load(r);}
     }
-
-    public void show(Player player, PlayerProfile profile, RankDefinition rank) {
-        hide(player);
-
-        IScoreboard sidebar = new Scoreboard(
-                "nexora_profile",
-                "§5✦ §dNEXORA §5✦",
-                "dummy",
-                SortOrder.DESCENDING
-        );
-        sidebar.setLines(sidebarLines(player, profile, rank));
-        sidebar.addViewer(player, DisplaySlot.SIDEBAR);
-        sidebars.put(player.getUniqueId(), sidebar);
-
-        PlayerScorer scorer = new PlayerScorer(player);
-        tabScoreboard.addLine(scorer, toScore(profile.balance()));
-        tabScoreboard.addViewer(player, DisplaySlot.LIST);
-        tabScorers.put(player.getUniqueId(), scorer);
+    public boolean toggle(Player p)throws IOException{
+        String key=p.getUniqueId().toString();
+        boolean enable=preferences.containsKey(key);
+        if(enable) preferences.remove(key);else preferences.setProperty(key,"hidden");
+        Path temp=settings.resolveSibling(settings.getFileName()+".tmp");
+        try{
+            try(Writer w=Files.newBufferedWriter(temp)){preferences.store(w,"NEXORA sidebar preferences");}
+            try{Files.move(temp,settings,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+            catch(AtomicMoveNotSupportedException e){Files.move(temp,settings,StandardCopyOption.REPLACE_EXISTING);}
+        }catch(IOException e){if(enable) preferences.setProperty(key,"hidden");else preferences.remove(key);throw e;}
+        if(!enable)hideSidebar(p);
+        return enable;
     }
-
-    public void update(Player player, PlayerProfile profile) {
-        update(player, profile, RankDefinition.get("default"));
-    }
-
-    public void update(Player player, PlayerProfile profile, RankDefinition rank) {
-        IScoreboard sidebar = sidebars.get(player.getUniqueId());
-        if (sidebar == null) {
-            show(player, profile, rank);
-        } else {
-            sidebar.setLines(sidebarLines(player, profile, rank));
-            PlayerScorer scorer = tabScorers.get(player.getUniqueId());
-            if (scorer != null && tabScoreboard.getLine(scorer) != null) {
-                tabScoreboard.getLine(scorer).setScore(toScore(profile.balance()));
+    public void show(Player player, PlayerProfile profile) {show(player,profile,RankDefinition.get("default"));}
+    public void show(Player player, PlayerProfile profile, RankDefinition rank) {update(player,profile,rank);}
+    public void update(Player player, PlayerProfile profile) {update(player,profile,RankDefinition.get("default"));}
+    public void update(Player p,PlayerProfile profile,RankDefinition rank) {update(p,profile,rank,wallet.getOrDefault(p.getUniqueId(),-1L));}
+    public void update(Player p,PlayerProfile profile,RankDefinition rank,long coins){
+        UUID id=p.getUniqueId();
+        if(coins>=0)wallet.put(id,coins);
+        PlayerScorer tab=tabScorers.get(id);
+        if(tab==null){
+            tab=new PlayerScorer(p);tabScorers.put(id,tab);
+            tabScoreboard.addLine(tab,toScore(profile.balance()));
+            tabScoreboard.addViewer(p,DisplaySlot.LIST);
+        }else if(tabScoreboard.getLine(tab)!=null && tabScoreboard.getLine(tab).getScore()!=toScore(profile.balance())){
+            tabScoreboard.getLine(tab).setScore(toScore(profile.balance()));
+        }
+        if(preferences.containsKey(id.toString()))return;
+        List<String> lines=sidebarLines(p,profile,rank,wallet.getOrDefault(id,-1L));
+        IScoreboard board=sidebars.get(id);
+        List<String> old=rendered.get(id);
+        if(board==null||old==null){
+            board=new Scoreboard("nexora_profile",TITLE,"dummy",SortOrder.DESCENDING);
+            for(int i=0;i<lines.size();i++)board.addLine(lines.get(i),lines.size()-i);
+            sidebars.put(id,board);board.addViewer(p,DisplaySlot.SIDEBAR);
+        }else if(!old.equals(lines)){
+            for(int i=0;i<lines.size();i++)if(!old.get(i).equals(lines.get(i))){
+                board.removeLine(new FakeScorer(old.get(i)));
+                board.addLine(lines.get(i),lines.size()-i);
             }
         }
+        rendered.put(id,lines);
     }
-
-    public void hide(Player player) {
-        UUID uuid = player.getUniqueId();
-        IScoreboard sidebar = sidebars.remove(uuid);
-        if (sidebar != null) {
-            sidebar.removeViewer(player, DisplaySlot.SIDEBAR);
-        }
-
-        PlayerScorer scorer = tabScorers.remove(uuid);
-        if (scorer != null) {
-            tabScoreboard.removeLine(scorer);
-            tabScoreboard.removeViewer(player, DisplaySlot.LIST);
-        }
+    private void hideSidebar(Player p){
+        UUID id=p.getUniqueId();IScoreboard board=sidebars.remove(id);rendered.remove(id);
+        if(board!=null)board.removeViewer(p,DisplaySlot.SIDEBAR);
     }
-
-    /** Compact profile panel with separate readable statistics rows. */
-    private List<String> sidebarLines(Player player, PlayerProfile profile, RankDefinition rank) {
-        return List.of(
-                "§d✦ ПРОФИЛЬ",
-                "§fНик: §7" + profile.lastKnownName(),
-                "§fРанг: " + rank.color() + rank.displayName(),
-                "§fБаланс: §6" + profile.balance() + " монет",
-                "§8──────────────",
-                "§d✦ СТАТИСТИКА",
-                "§fУбийств: §a" + profile.kills(),
-                "§fСмертей: §c" + profile.deaths(),
-                "§fОнлайн: §a" + player.getServer().getOnlinePlayers().size(),
-                "§d nexora.space"
-        );
+    public void hide(Player player){
+        UUID id=player.getUniqueId();hideSidebar(player);wallet.remove(id);
+        PlayerScorer scorer=tabScorers.remove(id);
+        if(scorer!=null){tabScoreboard.removeLine(scorer);tabScoreboard.removeViewer(player,DisplaySlot.LIST);}
     }
-
-    private int toScore(long value) {
-        return (int) Math.min(Integer.MAX_VALUE, value);
+    static String compact(long n) {
+        if(n<1000)return Long.toString(n);
+        if(n<1_000_000)return shortNumber(n,1000,"K");
+        if(n<1_000_000_000)return shortNumber(n,1_000_000,"M");
+        return shortNumber(n,1_000_000_000,"B");
     }
+    private static String shortNumber(long n,long div,String suffix) {
+        long a=n/div,b=(n%div)/(div/10);return a+(b==0?"":"."+b)+suffix;
+    }
+    private List<String> sidebarLines(Player p,PlayerProfile profile,RankDefinition rank,long coins){
+        return List.of("§8━━━━━━━━━━━━", "§d§lПРОФИЛЬ",
+          "§7"+profile.lastKnownName()+" §8| "+rank.color()+rank.displayName(),
+          "§fМонеты: §6"+compact(profile.balance()), "§fNXCoins: §d"+(coins<0?"…":compact(coins)),
+          "§8────────────", "§d§lСТАТИСТИКА",
+          "§fУбийства: §a"+compact(profile.kills()), "§fСмерти: §c"+compact(profile.deaths()),
+          "§8──────────── §r", "§fОнлайн: §a"+p.getServer().getOnlinePlayers().size()+"§7/"+p.getServer().getMaxPlayers(),
+          "§fПинг: §b"+p.getPing()+" §7мс", "§8━━━━━━━━━━━━ §r", "§d/menu §8• §7/quests");
+    }
+    private int toScore(long value){return (int)Math.min(Integer.MAX_VALUE,value);}
 }

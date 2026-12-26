@@ -25,6 +25,7 @@ public final class PvpPlugin extends PluginBase implements Listener {
         radius=Math.clamp(getConfig().getInt("spawn-radius",48),0,256);
         blocked=new HashSet<>();
         for(String s:getConfig().getStringList("blocked-commands")) blocked.add(s.toLowerCase(Locale.ROOT));
+        blocked.addAll(Set.of("spawn","hub","nexhub","home","rtp","warp","warps","back","tpa","tpaccept"));
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getScheduler().scheduleRepeatingTask(this,()->{
             long now=System.currentTimeMillis();
@@ -38,7 +39,9 @@ public final class PvpPlugin extends PluginBase implements Listener {
     }
     private boolean bypass(Player p){return p.hasPermission("nexora.pvp.bypass");}
     public boolean protectedLocation(Position p) {
-        if(p==null || p.getLevel()==null || radius==0) return false;
+        if(p==null || p.getLevel()==null) return false;
+        if(p.getLevel().getFolderName().equals("nexora_hub"))return true;
+        if(radius==0)return false;
         String world=getConfig().getString("spawn-world","");
         Level spawn=world.isBlank()?getServer().getDefaultLevel():getServer().getLevelByName(world);
         if(spawn==null || spawn!=p.getLevel()) return false;

@@ -46,7 +46,9 @@ public final class PlayerJoinListener implements Listener {
 
                     hud.show(online, profile, ranks.rank(uuid));
                     ranks.load(online);
-                    online.sendMessage("§aПрофиль загружен. §7Баланс: §e" + profile.balance() + " §6монет");
+                    online.sendMessage("§5§lNEX§d§lORA §r§8» §fДобро пожаловать, §d"+online.getName()+"!");
+                    online.sendMessage("§7Начать игру: §d/menu §8• §7Задания: §d/quests §8• §7Помощь: §d/guide");
+                    online.sendMessage("§7Баланс: §6" + profile.balance() + " монет");
                 });
             } catch (RuntimeException schedulingError) {
                 if (plugin.acceptsAsyncCallbacks()) {
